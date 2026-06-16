@@ -565,6 +565,9 @@ function PixelHero({
 }
 
 export default function PagerApp() {
+  const BACKEND_URL = "https://dispatch-cjus.onrender.com";
+  const WS_URL = "wss://dispatch-cjus.onrender.com/ws";
+
   const [auth, setAuth] = useState(null);
   const [messages, setMessages] = useState([]);
   const [users, setUsers] = useState([]);
@@ -591,7 +594,7 @@ export default function PagerApp() {
   };
 
   useEffect(() => {
-    fetch("http://localhost:8000/users")
+    fetch(`${BACKEND_URL}/users`)
       .then((r) => r.json())
       .then((data) => setUsers(data.users || []))
       .catch((e) => console.error("Failed to fetch users:", e));
@@ -611,7 +614,7 @@ export default function PagerApp() {
     }
 
     try {
-      const res = await fetch(`http://localhost:8000${endpoint}`, {
+      const res = await fetch(`${BACKEND_URL}${endpoint}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(loginData),
@@ -639,7 +642,7 @@ export default function PagerApp() {
   };
 
   const connectWebSocket = (token, currentUsername) => {
-    const wsUrl = `ws://localhost:8000/ws`;
+    const wsUrl = WS_URL;
     const socket = new WebSocket(wsUrl);
 
     socket.onopen = () => {
