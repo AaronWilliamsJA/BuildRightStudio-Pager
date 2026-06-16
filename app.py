@@ -26,22 +26,26 @@ ALGORITHM = "HS256"
 
 # In-memory storage (replace with database in production)
 users_db = {
-    "admin": {"password": "admin123", "email": "admin@pager.local"},
-    "user1": {"password": "pass123", "email": "user1@pager.local"},
+    "admin": {"password": "admin123", "email": "admin@pager.local", "role": "Supervisor"},
+    "user1": {"password": "pass123", "email": "user1@pager.local", "role": "Field Responder"},
 }
 
 messages_history = []
 active_connections: Dict[str, Set[WebSocket]] = {}  # {username: {websockets}}
+active_statuses: Dict[str, str] = {}  # {username: status}
 
 # ==================== Models ====================
 class User(BaseModel):
     username: str
     password: str
+    email: str = None
+    role: str = "Field Responder"
 
 class Token(BaseModel):
     access_token: str
     token_type: str
     username: str
+    role: str = "Field Responder"
 
 class Message(BaseModel):
     type: str  # "channel_msg", "dm", "call_alert", "broadcast"
@@ -73,16 +77,22 @@ async def register(user: User):
     if user.username in users_db:
         raise HTTPException(status_code=400, detail="User already exists")
     
-    users_db[user.username] = {"password": user.password, "email": f"{user.username}@pager.local"}
+    users_db[user.username] = {
+        "password": user.password,
+        "email": f"{user.username}@pager.local",
+        "role": user.role
+    }
     token = create_token(user.username)
     return {
         "access_token": token,
         "token_type": "bearer",
-        "username": user.username
+        "username": user.username,
+        "role": user.role
     }
 
 @app.post("/login", response_model=Token)
 async def login(user: User):
+    # Strip role validation from login as only password/username matter
     if user.username not in users_db or users_db[user.username]["password"] != user.password:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
@@ -90,7 +100,8 @@ async def login(user: User):
     return {
         "access_token": token,
         "token_type": "bearer",
-        "username": user.username
+        "username": user.username,
+        "role": users_db[user.username].get("role", "Field Responder")
     }
 
 @app.get("/users")
@@ -125,18 +136,28 @@ async def websocket_endpoint(websocket: WebSocket):
         if username not in active_connections:
             active_connections[username] = set()
         active_connections[username].add(websocket)
+        active_statuses[username] = "available"
         
         # Notify others of user join
         await broadcast({
             "type": "user_join",
             "username": username,
+            "role": users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder",
+            "status": "available",
             "timestamp": datetime.now().isoformat()
         })
         
         # Send active users list
         await websocket.send_json({
             "type": "active_users",
-            "users": list(active_connections.keys())
+            "users": [
+                {
+                    "username": u,
+                    "role": users_db[u].get("role", "Field Responder") if u in users_db else "Field Responder",
+                    "status": active_statuses.get(u, "available")
+                }
+                for u in active_connections.keys()
+            ]
         })
         
         # Listen for messages
@@ -148,12 +169,14 @@ async def websocket_endpoint(websocket: WebSocket):
             if msg["type"] == "channel_msg":
                 # Global channel message
                 msg["sender"] = username
+                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
                 messages_history.append(msg)
                 await broadcast(msg)
             
             elif msg["type"] == "dm":
                 # Direct message to specific user
                 msg["sender"] = username
+                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
                 target = msg["target"]
                 
                 # Send to target user if online
@@ -171,6 +194,7 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg["type"] == "call_alert":
                 # Alert specific user(s)
                 msg["sender"] = username
+                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
                 targets = msg.get("targets", [])
                 
                 for target in targets:
@@ -182,6 +206,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 await broadcast({
                     "type": "call_initiated",
                     "caller": username,
+                    "role": users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder",
                     "targets": targets,
                     "timestamp": datetime.now().isoformat()
                 })
@@ -189,16 +214,38 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg["type"] == "broadcast":
                 # Broadcast alert to everyone
                 msg["sender"] = username
+                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
                 await broadcast(msg)
+
+            elif msg["type"] == "status_update":
+                new_status = msg.get("status", "available")
+                active_statuses[username] = new_status
+                await broadcast({
+                    "type": "status_update",
+                    "username": username,
+                    "status": new_status,
+                    "timestamp": datetime.now().isoformat()
+                })
+
+            elif msg["type"] == "typing":
+                is_typing = msg.get("typing", False)
+                await broadcast_exclude(username, {
+                    "type": "typing",
+                    "username": username,
+                    "typing": is_typing
+                })
     
     except Exception as e:
         print(f"WebSocket error: {e}")
     
     finally:
         if username:
-            active_connections[username].discard(websocket)
-            if not active_connections[username]:
-                del active_connections[username]
+            if username in active_connections:
+                active_connections[username].discard(websocket)
+                if not active_connections[username]:
+                    del active_connections[username]
+                    if username in active_statuses:
+                        del active_statuses[username]
             
             await broadcast({
                 "type": "user_left",
@@ -208,8 +255,19 @@ async def websocket_endpoint(websocket: WebSocket):
 
 async def broadcast(message: dict):
     """Send message to all connected users"""
-    for users_sockets in active_connections.values():
-        for ws in users_sockets:
+    for users_sockets in list(active_connections.values()):
+        for ws in list(users_sockets):
+            try:
+                await ws.send_json(message)
+            except:
+                pass
+
+async def broadcast_exclude(exclude_username: str, message: dict):
+    """Send message to all connected users except the excluded user"""
+    for user, users_sockets in list(active_connections.items()):
+        if user == exclude_username:
+            continue
+        for ws in list(users_sockets):
             try:
                 await ws.send_json(message)
             except:

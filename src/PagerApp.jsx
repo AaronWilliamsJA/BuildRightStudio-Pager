@@ -563,6 +563,27 @@ function PixelHero({
   );
 }
 
+const STATUS_COLORS = {
+  available: "bg-emerald-400",
+  busy: "bg-amber-400",
+  dnd: "bg-rose-500",
+};
+
+const getRoleBadge = (role) => {
+  switch (role) {
+    case "Supervisor":
+      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">Supervisor 🟣</span>;
+    case "Radio Operator":
+      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Radio Operator 🟢</span>;
+    case "Field Responder":
+      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">Field Responder 🔵</span>;
+    case "Command Staff":
+      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">Command Staff 🔴</span>;
+    default:
+      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-500/20 text-slate-300 border border-slate-500/30">{role}</span>;
+  }
+};
+
 export default function PagerApp() {
   const BACKEND_URL = "https://dispatch-cjus.onrender.com";
   const WS_URL = "wss://dispatch-cjus.onrender.com/ws";
@@ -573,7 +594,7 @@ export default function PagerApp() {
   const [input, setInput] = useState("");
   const [selectedUser, setSelectedUser] = useState(null);
   const [ws, setWs] = useState(null);
-  const [loginData, setLoginData] = useState({ username: "", password: "" });
+  const [loginData, setLoginData] = useState({ username: "", password: "", role: "Field Responder" });
   const [isRegistering, setIsRegistering] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [registrationPending, setRegistrationPending] = useState(false);
@@ -584,6 +605,10 @@ export default function PagerApp() {
   const [view, setView] = useState("home");
   const [toasts, setToasts] = useState([]);
   const wsRef = useRef(null);
+  const [myStatus, setMyStatus] = useState("available");
+  const [typingUsers, setTypingUsers] = useState({});
+  const [isTypingSent, setIsTypingSent] = useState(false);
+  const typingTimeoutRef = useRef(null);
 
   const addToast = (type, title, description, iconName = "RiAlertFill", duration = 5000) => {
     const id = Date.now() + Math.random().toString();
@@ -667,9 +692,46 @@ export default function PagerApp() {
         setMessages((prev) => [...prev, msg]);
         if (msg.type === "user_join") {
           addToast("success", "User Joined", `${msg.username} has joined dispatch`, "RiUserAddLine");
+          setActiveUsers((prev) => {
+            const username = msg.username;
+            const exists = prev.some((u) => (typeof u === "string" ? u : u.username) === username);
+            if (exists) {
+              return prev.map((u) => {
+                const uName = typeof u === "string" ? u : u.username;
+                if (uName === username) {
+                  return { username, role: msg.role || "Field Responder", status: msg.status || "available" };
+                }
+                return u;
+              });
+            }
+            return [...prev, { username, role: msg.role || "Field Responder", status: msg.status || "available" }];
+          });
         } else {
           addToast("destructive", "User Left", `${msg.username} has left dispatch`, "RiUserSharedLine");
+          setActiveUsers((prev) => prev.filter((u) => (typeof u === "string" ? u : u.username) !== msg.username));
+          setTypingUsers((prev) => {
+            const next = { ...prev };
+            delete next[msg.username];
+            return next;
+          });
         }
+      } else if (msg.type === "status_update") {
+        setActiveUsers((prev) => {
+          return prev.map((u) => {
+            const username = typeof u === "string" ? u : u.username;
+            if (username === msg.username) {
+              return typeof u === "string"
+                ? { username, role: "Field Responder", status: msg.status }
+                : { ...u, status: msg.status };
+            }
+            return u;
+          });
+        });
+      } else if (msg.type === "typing") {
+        setTypingUsers((prev) => ({
+          ...prev,
+          [msg.username]: msg.typing,
+        }));
       } else if (msg.type === "call_alert" || msg.type === "call_initiated") {
         playSound();
         setMessages((prev) => [...prev, msg]);
@@ -715,9 +777,47 @@ export default function PagerApp() {
     osc.stop(ctx.currentTime + 0.5);
   };
 
+  const handleInputChange = (e) => {
+    const val = e.target.value;
+    setInput(val);
+    if (!ws) return;
+
+    if (val.trim() === "") {
+      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+      ws.send(JSON.stringify({ type: "typing", typing: false }));
+      setIsTypingSent(false);
+      return;
+    }
+
+    if (!isTypingSent) {
+      setIsTypingSent(true);
+      ws.send(JSON.stringify({ type: "typing", typing: true }));
+    }
+
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    typingTimeoutRef.current = setTimeout(() => {
+      ws.send(JSON.stringify({ type: "typing", typing: false }));
+      setIsTypingSent(false);
+    }, 1500);
+  };
+
+  const handleStatusChange = (e) => {
+    const val = e.target.value;
+    setMyStatus(val);
+    if (ws) {
+      ws.send(JSON.stringify({ type: "status_update", status: val }));
+    }
+  };
+
   const handleSendMessage = (e) => {
     e.preventDefault();
     if (!input.trim() || !ws) return;
+
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (isTypingSent && ws) {
+      ws.send(JSON.stringify({ type: "typing", typing: false }));
+    }
+    setIsTypingSent(false);
 
     const msg = {
       type: selectedUser ? "dm" : "channel_msg",
@@ -767,6 +867,10 @@ export default function PagerApp() {
     setMessages([]);
     setSelectedUser(null);
     setView("home");
+    setMyStatus("available");
+    setTypingUsers({});
+    setIsTypingSent(false);
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
   };
 
   if (!auth) {
@@ -914,6 +1018,22 @@ export default function PagerApp() {
                     </div>
                   )}
 
+                  {isRegistering && (
+                    <div className="space-y-3">
+                      <label className="block text-sm font-medium text-slate-200">Operational Role</label>
+                      <select
+                        value={loginData.role || "Field Responder"}
+                        onChange={(e) => setLoginData({ ...loginData, role: e.target.value })}
+                        className="w-full rounded-3xl border border-white/20 bg-slate-900 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+                      >
+                        <option value="Supervisor">Supervisor</option>
+                        <option value="Radio Operator">Radio Operator</option>
+                        <option value="Field Responder">Field Responder</option>
+                        <option value="Command Staff">Command Staff</option>
+                      </select>
+                    </div>
+                  )}
+
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-sm text-slate-300">
                       <label className="font-medium">Password</label>
@@ -979,6 +1099,10 @@ export default function PagerApp() {
     );
   }
 
+  const typingUsernames = Object.keys(typingUsers).filter(
+    (username) => typingUsers[username] && username !== auth?.username
+  );
+
   return (
     <div className="relative min-h-screen bg-slate-950 text-white">
       {/* Toast Notifications Container */}
@@ -1023,6 +1147,18 @@ export default function PagerApp() {
             <p className="text-slate-400">Real-time alerts & direct messages</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-2xl px-3 py-2">
+              <span className={cn("h-2.5 w-2.5 rounded-full", STATUS_COLORS[myStatus] || "bg-emerald-400")} />
+              <select
+                value={myStatus}
+                onChange={handleStatusChange}
+                className="bg-transparent text-sm text-white focus:outline-none cursor-pointer border-none font-semibold"
+              >
+                <option value="available" className="bg-slate-900 text-white">🟢 Available</option>
+                <option value="busy" className="bg-slate-900 text-white">🟡 Busy</option>
+                <option value="dnd" className="bg-slate-900 text-white">🔴 Do Not Disturb</option>
+              </select>
+            </div>
             <button
               onClick={handleLogout}
               className="inline-flex items-center gap-2 rounded-2xl bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
@@ -1040,23 +1176,35 @@ export default function PagerApp() {
                 <span className="text-slate-400 text-sm">{activeUsers.length}</span>
               </div>
               <div className="space-y-2">
-                {activeUsers.map((user) => (
-                  <button
-                    key={user}
-                    onClick={() => setSelectedUser(user)}
-                    className={`flex items-center justify-between w-full rounded-xl p-3 text-left transition ${
-                      selectedUser === user
-                        ? "bg-indigo-600/20 border border-indigo-500"
-                        : "bg-slate-800 border border-slate-700 hover:bg-slate-700"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                      <span>{user}</span>
-                    </div>
-                    {selectedUser === user && <span className="text-indigo-300">Selected</span>}
-                  </button>
-                ))}
+                {activeUsers.map((userObj) => {
+                  const isString = typeof userObj === "string";
+                  const username = isString ? userObj : userObj.username;
+                  const role = isString ? "Field Responder" : (userObj.role || "Field Responder");
+                  const status = isString ? "available" : (userObj.status || "available");
+
+                  return (
+                    <button
+                      key={username}
+                      onClick={() => setSelectedUser(username)}
+                      className={`flex flex-col gap-1.5 w-full rounded-xl p-3 text-left transition ${
+                        selectedUser === username
+                          ? "bg-indigo-600/20 border border-indigo-500"
+                          : "bg-slate-800 border border-slate-700 hover:bg-slate-700"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <div className="flex items-center gap-2">
+                          <span className={cn("h-2.5 w-2.5 rounded-full", STATUS_COLORS[status] || "bg-emerald-400")} />
+                          <span className="font-semibold text-sm">{username}</span>
+                        </div>
+                        {selectedUser === username && <span className="text-indigo-300 text-xs">Selected</span>}
+                      </div>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {getRoleBadge(role)}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
 
@@ -1209,6 +1357,7 @@ export default function PagerApp() {
                   const isIncoming = message.type === "dm";
                   const sender = isIncoming ? message.sender : auth.username;
                   const target = isIncoming ? auth.username : message.target;
+                  const role = message.role || "Field Responder";
 
                   return (
                     <Alert key={`msg-${idx}-${message.timestamp || idx}`} variant="info" appearance="outline" size="md" className="border-sky-500/25 bg-sky-950/10">
@@ -1216,8 +1365,11 @@ export default function PagerApp() {
                         <RiMessage3Line className="h-5 w-5 text-sky-400" />
                       </AlertIcon>
                       <AlertContent className="w-full">
-                        <AlertTitle className="text-sky-300 font-bold flex items-center justify-between">
-                          <span>💬 {isIncoming ? `Direct Message from ${sender}` : `Direct Message to ${target}`}</span>
+                        <AlertTitle className="text-sky-300 font-bold flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center gap-2">
+                            <span>💬 {isIncoming ? `Direct Message from ${sender}` : `Direct Message to ${target}`}</span>
+                            {isIncoming && getRoleBadge(role)}
+                          </div>
                           <span className="text-xs text-slate-400">{timestampStr}</span>
                         </AlertTitle>
                         <AlertDescription className="text-slate-100 mt-1">
@@ -1243,14 +1395,18 @@ export default function PagerApp() {
                 }
 
                 // 6. Channel Messages (Global Chat)
+                const role = message.role || "Field Responder";
                 return (
                   <Alert key={`msg-${idx}-${message.timestamp || idx}`} variant="mono" appearance="outline" size="md" className="border-slate-800 bg-slate-950/60">
                     <AlertIcon>
                       <RiMessage3Line className="h-5 w-5 text-slate-400" />
                     </AlertIcon>
                     <AlertContent className="w-full">
-                      <AlertTitle className="text-indigo-400 font-bold flex items-center justify-between">
-                        <span>{message.sender}</span>
+                      <AlertTitle className="text-indigo-400 font-bold flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-2">
+                          <span>{message.sender}</span>
+                          {getRoleBadge(role)}
+                        </div>
                         <span className="text-xs text-slate-500">{timestampStr}</span>
                       </AlertTitle>
                       <AlertDescription className="text-slate-200 mt-1">
@@ -1298,10 +1454,25 @@ export default function PagerApp() {
               <div ref={messagesEndRef} />
             </div>
 
-            <form onSubmit={handleSendMessage} className="mt-6 flex flex-col gap-4 sm:flex-row">
+            <div className="h-6 mt-2 flex items-center">
+              {typingUsernames.length > 0 && (
+                <div className="flex items-center gap-2 text-xs text-indigo-400 px-2 py-0.5">
+                  <span className="font-semibold">
+                    {typingUsernames.join(", ")} {typingUsernames.length === 1 ? "is" : "are"} typing
+                  </span>
+                  <span className="flex gap-0.5">
+                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: '0ms' }} />
+                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: '150ms' }} />
+                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: '300ms' }} />
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSendMessage} className="mt-2 flex flex-col gap-4 sm:flex-row">
               <input
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={handleInputChange}
                 placeholder={selectedUser ? `Message ${selectedUser}` : "Message the channel"}
                 className="flex-1 rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-slate-100 outline-none focus:border-indigo-500"
               />
