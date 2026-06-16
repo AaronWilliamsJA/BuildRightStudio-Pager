@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
-import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, Shield } from "lucide-react";
+import { Bell, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, Shield } from "lucide-react";
 import { cn } from "./lib/utils";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./components/ui/alert-1";
-import { Button } from "./components/ui/button-1";
+
 import { 
   RiAlertFill, 
   RiMessage3Line, 
-  RiPhoneLine, 
   RiUserAddLine, 
   RiUserSharedLine, 
   RiVolumeUpLine 
