@@ -141,7 +141,7 @@ async def register(user: User, background_tasks: BackgroundTasks):
         try:
             resend.Emails.send({
                 "from": "onboarding@resend.dev",
-                "to": "igaaronofficial@gmail.com",  # Send to hardcoded email for testing via Resend free tier
+                "to": user_email,
                 "subject": "Touchdown confirmed, Astronaut.",
                 "html": get_welcome_email_html(username)
             })
