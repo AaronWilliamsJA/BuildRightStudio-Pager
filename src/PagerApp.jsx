@@ -501,15 +501,6 @@ function PixelHero({
         }
       `}</style>
 
-      {/* Top Glass Navigation Bar */}
-      <div className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4 backdrop-blur-md bg-slate-950/20 border-b border-white/5 pointer-events-auto">
-        <div className="text-sm font-semibold tracking-wider text-cyan-300">BUILD RIGHT</div>
-        <div className="flex gap-6 items-center">
-          <button onClick={onDocsClick} className="text-sm font-medium text-slate-300 hover:text-white transition cursor-pointer">Docs</button>
-          <button onClick={onAboutClick} className="text-sm font-medium text-slate-300 hover:text-white transition cursor-pointer">About Us</button>
-          <button onClick={onPrimaryClick} className="text-sm font-medium bg-white/10 hover:bg-white/20 border border-white/20 rounded-full px-4 py-1.5 transition cursor-pointer">Login</button>
-        </div>
-      </div>
 
       {/* Permanent canvas background */}
       <div className="absolute inset-0 z-0 pointer-events-none">
@@ -518,7 +509,7 @@ function PixelHero({
       </div>
 
       {/* Top Container: Tahoe Glass Header */}
-      <div className="flex flex-col items-center justify-center text-center order-1 md:order-1 mt-28 sm:mt-0 pointer-events-none w-full">
+      <div className="flex flex-col items-center justify-center text-center order-1 md:order-1 mt-16 sm:mt-0 pointer-events-none w-full">
         <h1 className="tahoe-glass-text flex flex-row items-center justify-center gap-1.5 sm:gap-4 lg:gap-6 px-1 w-full flex-wrap text-[2.8rem] xs:text-[3.2rem] sm:text-6xl md:text-8xl lg:text-9xl leading-none">
           <span className="font-serif italic font-medium">{word1}</span>
           <span className="font-sans font-extrabold tracking-tighter">{word2}</span>
@@ -964,11 +955,7 @@ export default function PagerApp() {
     } else if (view === "docs") {
       content = (
         <div
-          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32"
-          style={{
-            background: `url("/dark_water_background.png") center center`,
-            animation: "moveBackground 60s linear infinite",
-          }}
+          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32 bg-slate-950"
         >
           <GlassFilter />
           <div className="mx-auto max-w-4xl w-full z-10 my-12">
@@ -1090,11 +1077,7 @@ export default function PagerApp() {
     } else if (view === "about") {
       content = (
         <div
-          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32"
-          style={{
-            background: `url("/dark_water_background.png") center center`,
-            animation: "moveBackground 60s linear infinite",
-          }}
+          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32 bg-slate-950"
         >
           <GlassFilter />
           <div className="mx-auto max-w-4xl w-full z-10 my-12">
@@ -1157,11 +1140,7 @@ export default function PagerApp() {
 
       content = (
         <div
-          className="min-h-screen h-full flex items-center justify-center font-light relative overflow-hidden w-full px-4 pt-24"
-          style={{
-            background: `url("/dark_water_background.png") center center`,
-            animation: "moveBackground 60s linear infinite",
-          }}
+          className="min-h-screen h-full flex items-center justify-center font-light relative overflow-hidden w-full px-4 pt-24 bg-slate-950"
         >
           <GlassFilter />
           <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-6 py-10 lg:px-12 w-full items-center z-10 mt-12">
