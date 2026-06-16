@@ -8,9 +8,13 @@ import asyncio
 from typing import Dict, Set
 import uvicorn
 import os
+import os
 import sqlite3
+import resend
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from fastapi import BackgroundTasks
+from email_templates import get_welcome_email_html
 
 app = FastAPI()
 
@@ -26,6 +30,9 @@ app.add_middleware(
 # Secrets
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-prod")
 ALGORITHM = "HS256"
+
+# Setup Resend
+resend.api_key = os.getenv("RESEND_API_KEY", "re_JtUBNiLZ_EvzkfATjWFS28R9jDQaQtSSz")
 
 # Setup Database and Argon2
 ph = PasswordHasher()
@@ -111,7 +118,7 @@ def verify_token(token: str):
 
 # ==================== HTTP Routes ====================
 @app.post("/register", response_model=Token)
-async def register(user: User):
+async def register(user: User, background_tasks: BackgroundTasks):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("SELECT username FROM users WHERE username = ?", (user.username,))
@@ -128,6 +135,20 @@ async def register(user: User):
     )
     conn.commit()
     conn.close()
+    
+    # Send welcome email asynchronously
+    def send_welcome_email(user_email, username):
+        try:
+            resend.Emails.send({
+                "from": "onboarding@resend.dev",
+                "to": "igaaronofficial@gmail.com",  # Send to hardcoded email for testing via Resend free tier
+                "subject": "Touchdown confirmed, Astronaut.",
+                "html": get_welcome_email_html(username)
+            })
+        except Exception as e:
+            print(f"Failed to send email: {e}")
+            
+    background_tasks.add_task(send_welcome_email, email, user.username)
     
     token = create_token(user.username)
     return {
