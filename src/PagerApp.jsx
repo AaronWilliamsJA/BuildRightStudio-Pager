@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight } from "lucide-react";
-import { AlertBadge } from "./components/AlertBadge";
 import { cn } from "./lib/utils";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./components/ui/alert-1";
 import { Button } from "./components/ui/button-1";
@@ -584,6 +583,7 @@ export default function PagerApp() {
   const messagesEndRef = useRef(null);
   const [view, setView] = useState("home");
   const [toasts, setToasts] = useState([]);
+  const wsRef = useRef(null);
 
   const addToast = (type, title, description, iconName = "RiAlertFill", duration = 5000) => {
     const id = Date.now() + Math.random().toString();
@@ -642,8 +642,17 @@ export default function PagerApp() {
   };
 
   const connectWebSocket = (token, currentUsername) => {
+    if (wsRef.current) {
+      try {
+        wsRef.current.close();
+      } catch (e) {
+        console.error("Error closing old socket:", e);
+      }
+    }
+
     const wsUrl = WS_URL;
     const socket = new WebSocket(wsUrl);
+    wsRef.current = socket;
 
     socket.onopen = () => {
       socket.send(JSON.stringify({ token }));
@@ -748,7 +757,12 @@ export default function PagerApp() {
   };
 
   const handleLogout = () => {
-    if (ws) ws.close();
+    if (wsRef.current) {
+      try {
+        wsRef.current.close();
+      } catch (e) {}
+      wsRef.current = null;
+    }
     setAuth(null);
     setMessages([]);
     setSelectedUser(null);
@@ -1009,9 +1023,6 @@ export default function PagerApp() {
             <p className="text-slate-400">Real-time alerts & direct messages</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <AlertBadge variant="info" label={`Users ${activeUsers.length}`} />
-            <AlertBadge variant="success" label="Dispatch Live" />
-            <AlertBadge variant="error" label="1 Incident" />
             <button
               onClick={handleLogout}
               className="inline-flex items-center gap-2 rounded-2xl bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
@@ -1046,23 +1057,6 @@ export default function PagerApp() {
                     {selectedUser === user && <span className="text-indigo-300">Selected</span>}
                   </button>
                 ))}
-              </div>
-            </section>
-
-            <section className="grid gap-4 rounded-3xl border border-slate-800 bg-slate-900 p-5">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4">
-                  <p className="text-sm text-slate-400">Dispatch speed</p>
-                  <p className="mt-2 text-2xl font-semibold text-white">98%</p>
-                </div>
-                <div className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4">
-                  <p className="text-sm text-slate-400">Alert queue</p>
-                  <p className="mt-2 text-2xl font-semibold text-white">3 active</p>
-                </div>
-              </div>
-              <div className="rounded-3xl border border-slate-800 bg-slate-950/80 p-4">
-                <p className="text-sm text-slate-400">Top channel</p>
-                <p className="mt-2 text-2xl font-semibold text-white">Operations</p>
               </div>
             </section>
 
