@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
-import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen } from "lucide-react";
+import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, Shield } from "lucide-react";
 import { cn } from "./lib/utils";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./components/ui/alert-1";
 import { Button } from "./components/ui/button-1";
@@ -1300,351 +1300,198 @@ export default function PagerApp() {
         })}
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold">Build Right Studios Dispatch</h1>
-            <p className="text-slate-400">Real-time alerts & direct messages</p>
+      <div className="flex flex-col h-[calc(100vh-2rem)] max-w-5xl mx-auto px-4 pt-4 pb-2">
+        {/* Minimal Header */}
+        <header className="flex items-center justify-between mb-2 pb-4 border-b border-white/5">
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-lg bg-indigo-500/20 flex items-center justify-center border border-indigo-500/30">
+              <Shield className="h-4 w-4 text-indigo-400" />
+            </div>
+            <h1 className="text-lg font-semibold tracking-tight">Dispatch Hub</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-2xl px-3 py-2">
-              <span className={cn("h-2.5 w-2.5 rounded-full", STATUS_COLORS[myStatus] || "bg-emerald-400")} />
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-3 py-1.5 hover:bg-white/10 transition cursor-pointer">
+              <span className={cn("h-2 w-2 rounded-full", STATUS_COLORS[myStatus] || "bg-emerald-400")} />
               <select
                 value={myStatus}
                 onChange={handleStatusChange}
-                className="bg-transparent text-sm text-white focus:outline-none cursor-pointer border-none font-semibold"
+                className="bg-transparent text-xs text-white focus:outline-none cursor-pointer border-none font-medium appearance-none outline-none"
               >
-                <option value="available" className="bg-slate-900 text-white">🟢 Available</option>
-                <option value="busy" className="bg-slate-900 text-white">🟡 Busy</option>
-                <option value="dnd" className="bg-slate-900 text-white">🔴 Do Not Disturb</option>
+                <option value="available" className="bg-slate-900 text-white">Available</option>
+                <option value="busy" className="bg-slate-900 text-white">Busy</option>
+                <option value="dnd" className="bg-slate-900 text-white">Do Not Disturb</option>
               </select>
             </div>
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-2 rounded-2xl bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
+              className="text-slate-400 hover:text-white transition"
+              title="Logout"
             >
-              <LogOut size={18} /> Logout
+              <LogOut size={18} />
             </button>
           </div>
         </header>
 
-        <main className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-6">
-          <aside className="space-y-6 order-2 xl:order-1">
-            <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold">Online Users</h2>
-                <span className="text-slate-400 text-sm">{activeUsers.length}</span>
-              </div>
-              <div className="space-y-2">
-                {activeUsers.map((userObj) => {
-                  const isString = typeof userObj === "string";
-                  const username = isString ? userObj : userObj.username;
-                  const role = isString ? "Field Responder" : (userObj.role || "Field Responder");
-                  const status = isString ? "available" : (userObj.status || "available");
-
-                  return (
-                    <button
-                      key={username}
-                      onClick={() => setSelectedUser(username)}
-                      className={`flex flex-col gap-1.5 w-full rounded-xl p-3 text-left transition ${
-                        selectedUser === username
-                          ? "bg-indigo-600/20 border border-indigo-500"
-                          : "bg-slate-800 border border-slate-700 hover:bg-slate-700"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full">
-                        <div className="flex items-center gap-2">
-                          <span className={cn("h-2.5 w-2.5 rounded-full", STATUS_COLORS[status] || "bg-emerald-400")} />
-                          <span className="font-semibold text-sm">{username}</span>
-                        </div>
-                        {selectedUser === username && <span className="text-indigo-300 text-xs">Selected</span>}
-                      </div>
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {getRoleBadge(role)}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3">
-              <button
-                onClick={handleCallAlert}
-                className="w-full rounded-xl bg-rose-600 px-4 py-3 font-semibold hover:bg-rose-500"
-              >
-                <Phone size={18} className="inline-block mr-2" />
-                {selectedUser ? `Call ${selectedUser}` : "General Call Alert"}
-              </button>
-              <button
-                onClick={handleBroadcast}
-                className="w-full rounded-xl bg-amber-500 text-slate-950 px-4 py-3 font-semibold hover:bg-amber-400"
-              >
-                <Bell size={18} className="inline-block mr-2" /> Broadcast Alert
-              </button>
-            </section>
-          </aside>
-
-          <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950/20 backdrop-blur-md p-6 order-1 xl:order-2">
-            <ShaderBackground />
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(56,189,248,0.12),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(168,85,247,0.1),transparent_40%)]" />
-            <div className="relative flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-2xl font-semibold">Messages</h2>
-                <p className="text-slate-400">{selectedUser ? `Direct chat with ${selectedUser}` : "Global channel"}</p>
-              </div>
-              <div className="flex items-center gap-2 text-slate-400">
-                <Users size={18} /> {users.length} registered users
-              </div>
+        {/* Chat Area */}
+        <main className="flex-1 flex flex-col relative overflow-hidden">
+          {messages.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center px-4 animate-in fade-in duration-1000">
+              <h2 className="text-3xl font-medium tracking-tight text-white mb-3">How can I help today?</h2>
+              <p className="text-slate-400">Type a message, select a user, or trigger an alert to begin.</p>
             </div>
-
-            <div className="max-h-[56vh] space-y-3 overflow-y-auto rounded-3xl border border-slate-800 bg-slate-950/40 p-5 shadow-inner">
+          ) : (
+            <div className="flex-1 overflow-y-auto px-2 py-6 space-y-4 pr-4 custom-scrollbar">
               {messages.map((message, idx) => {
                 const isSelf = message.sender === auth.username || message.caller === auth.username;
                 const timestampStr = new Date(message.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-                // 1. User Join Event
-                if (message.type === "user_join") {
+                // 1. User Join/Left Events
+                if (message.type === "user_join" || message.type === "user_left") {
+                  const isJoin = message.type === "user_join";
                   return (
-                    <div key={`msg-${idx}-${message.timestamp || idx}`} className="flex justify-center py-1">
-                      <Alert variant="success" appearance="light" size="sm" className="max-w-[400px]">
-                        <AlertIcon>
-                          <RiUserAddLine className="h-4 w-4" />
-                        </AlertIcon>
-                        <AlertContent className="flex items-center justify-between w-full gap-4">
-                          <span className="text-slate-300 font-semibold text-xs">
-                            {message.username} joined the dispatch
-                          </span>
-                          <span className="text-[10px] text-slate-500 whitespace-nowrap">{timestampStr}</span>
-                        </AlertContent>
-                      </Alert>
+                    <div key={`msg-${idx}`} className="flex justify-center my-4">
+                      <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-slate-400">
+                        {isJoin ? <RiUserAddLine className="h-3 w-3 text-emerald-400" /> : <RiUserSharedLine className="h-3 w-3 text-rose-400" />}
+                        {message.username} {isJoin ? "joined" : "left"}
+                        <span className="opacity-50 ml-1">{timestampStr}</span>
+                      </span>
                     </div>
                   );
                 }
 
-                // 2. User Left Event
-                if (message.type === "user_left") {
-                  return (
-                    <div key={`msg-${idx}-${message.timestamp || idx}`} className="flex justify-center py-1">
-                      <Alert variant="destructive" appearance="light" size="sm" className="max-w-[400px]">
-                        <AlertIcon>
-                          <RiUserSharedLine className="h-4 w-4" />
-                        </AlertIcon>
-                        <AlertContent className="flex items-center justify-between w-full gap-4">
-                          <span className="text-slate-300 font-semibold text-xs">
-                            {message.username} left the dispatch
-                          </span>
-                          <span className="text-[10px] text-slate-500 whitespace-nowrap">{timestampStr}</span>
-                        </AlertContent>
-                      </Alert>
-                    </div>
-                  );
-                }
-
-                // 3. Broadcast Event
-                if (message.type === "broadcast") {
-                  return (
-                    <Alert key={`msg-${idx}-${message.timestamp || idx}`} variant="warning" appearance="solid" size="md">
-                      <AlertIcon>
-                        <RiAlertFill className="h-5 w-5 text-slate-950" />
-                      </AlertIcon>
-                      <AlertContent className="w-full">
-                        <AlertTitle className="text-slate-950 font-bold flex items-center justify-between">
-                          <span>📢 EMERGENCY BROADCAST</span>
-                          <span className="text-xs text-slate-800">{timestampStr}</span>
-                        </AlertTitle>
-                        <AlertDescription className="text-slate-900 font-medium mt-1">
-                          <p>{message.content}</p>
-                          <div className="mt-2 flex items-center justify-between gap-4">
-                            <span className="text-xs text-slate-800">Sent by: {message.sender}</span>
-                            <Button 
-                              variant="mono" 
-                              size="sm" 
-                              onClick={() => alert("Broadcast Alert Acknowledged")}
-                              className="bg-slate-950 text-white hover:bg-slate-900 border-none font-semibold text-xs py-1 px-3 rounded-lg"
-                            >
-                              Acknowledge
-                            </Button>
-                          </div>
-                        </AlertDescription>
-                      </AlertContent>
-                    </Alert>
-                  );
-                }
-
-                // 4. Call Initiated / Call Alert Event
-                if (message.type === "call_initiated" || message.type === "call_alert") {
+                // 2. Broadcast / Call Events
+                if (message.type === "broadcast" || message.type === "call_initiated" || message.type === "call_alert") {
+                  const isCall = message.type !== "broadcast";
+                  const colorClass = isCall ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300";
+                  const Icon = isCall ? RiVolumeUpLine : RiAlertFill;
+                  const title = isCall ? "EMERGENCY CALL" : "BROADCAST ALERT";
                   const caller = message.caller || message.sender;
-                  const isGeneral = !message.targets || message.targets.length === 0;
-                  
-                  return (
-                    <Alert key={`msg-${idx}-${message.timestamp || idx}`} variant="destructive" appearance="light" size="md" className="border-rose-500/40 bg-rose-950/20">
-                      <AlertIcon>
-                        <RiVolumeUpLine className="h-5 w-5 text-rose-400 animate-pulse" />
-                      </AlertIcon>
-                      <AlertContent className="w-full">
-                        <AlertTitle className="text-rose-400 font-extrabold flex items-center justify-between">
-                          <span>🚨 EMERGENCY CALL INITIATED</span>
-                          <span className="text-xs text-slate-400">{timestampStr}</span>
-                        </AlertTitle>
-                        <AlertDescription className="text-slate-300 mt-1">
-                          <p className="font-semibold text-white">
-                            {caller} triggered an emergency voice alert.
-                          </p>
-                          <p className="text-xs text-slate-400 mt-1">
-                            Targets: {isGeneral ? "All Dispatchers" : message.targets.join(", ")}
-                          </p>
-                          {!isSelf && (
-                            <div className="mt-2.5">
-                              <Button 
-                                variant="destructive" 
-                                size="sm" 
-                                onClick={() => alert("Emergency call acknowledged")}
-                                className="font-bold text-xs"
-                              >
-                                Respond / Acknowledge
-                              </Button>
-                            </div>
-                          )}
-                        </AlertDescription>
-                      </AlertContent>
-                    </Alert>
-                  );
-                }
-
-                // 5. Direct Messages (Incoming or Sent)
-                if (message.type === "dm" || message.type === "dm_sent") {
-                  const isIncoming = message.type === "dm";
-                  const sender = isIncoming ? message.sender : auth.username;
-                  const target = isIncoming ? auth.username : message.target;
-                  const role = message.role || "Field Responder";
 
                   return (
-                    <Alert key={`msg-${idx}-${message.timestamp || idx}`} variant="info" appearance="outline" size="md" className="border-sky-500/25 bg-sky-950/10">
-                      <AlertIcon>
-                        <RiMessage3Line className="h-5 w-5 text-sky-400" />
-                      </AlertIcon>
-                      <AlertContent className="w-full">
-                        <AlertTitle className="text-sky-300 font-bold flex items-center justify-between flex-wrap gap-2">
-                          <div className="flex items-center gap-2">
-                            <span>💬 {isIncoming ? `Direct Message from ${sender}` : `Direct Message to ${target}`}</span>
-                            {isIncoming && getRoleBadge(role)}
-                          </div>
-                          <span className="text-xs text-slate-400">{timestampStr}</span>
-                        </AlertTitle>
-                        <AlertDescription className="text-slate-100 mt-1">
-                          <p>{message.content}</p>
-                          {isIncoming && (
-                            <div className="mt-2.5">
-                              <Button 
-                                variant="primary" 
-                                mode="link" 
-                                underlined="solid"
-                                size="sm"
-                                onClick={() => setSelectedUser(sender)}
-                                className="text-xs font-semibold text-sky-400 hover:text-sky-300"
-                              >
-                                Reply Direct
-                              </Button>
-                            </div>
-                          )}
-                        </AlertDescription>
-                      </AlertContent>
-                    </Alert>
-                  );
-                }
-
-                // 6. Channel Messages (Global Chat)
-                const role = message.role || "Field Responder";
-                return (
-                  <Alert key={`msg-${idx}-${message.timestamp || idx}`} variant="mono" appearance="outline" size="md" className="border-slate-800 bg-slate-950/60">
-                    <AlertIcon>
-                      <RiMessage3Line className="h-5 w-5 text-slate-400" />
-                    </AlertIcon>
-                    <AlertContent className="w-full">
-                      <AlertTitle className="text-indigo-400 font-bold flex items-center justify-between flex-wrap gap-2">
-                        <div className="flex items-center gap-2">
-                          <span>{message.sender}</span>
-                          {getRoleBadge(role)}
+                    <div key={`msg-${idx}`} className={`w-full max-w-3xl mx-auto rounded-2xl border ${colorClass} p-4 backdrop-blur-sm`}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2 font-semibold text-sm">
+                          <Icon className="h-4 w-4" /> {title}
                         </div>
-                        <span className="text-xs text-slate-500">{timestampStr}</span>
-                      </AlertTitle>
-                      <AlertDescription className="text-slate-200 mt-1">
-                        <p>{message.content || JSON.stringify(message)}</p>
-                        {!isSelf && (
-                          <div className="mt-2 flex gap-3">
-                            <Button 
-                              variant="primary" 
-                              mode="link" 
-                              underlined="solid"
-                              size="sm"
-                              onClick={() => setSelectedUser(message.sender)}
-                              className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold"
-                            >
-                              Reply DM
-                            </Button>
-                            <Button 
-                              variant="primary" 
-                              mode="link" 
-                              underline="solid"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedUser(message.sender);
-                                setTimeout(() => {
-                                  // Trigger call to the specific selected user
-                                  const msg = {
-                                    type: "call_alert",
-                                    targets: [message.sender],
-                                    content: `Calling ${message.sender}`,
-                                  };
-                                  if (ws) ws.send(JSON.stringify(msg));
-                                }, 50);
-                              }}
-                              className="text-xs text-rose-400 hover:text-rose-300 font-semibold flex items-center gap-1"
-                            >
-                              <RiPhoneLine className="h-3.5 w-3.5" /> Call User
-                            </Button>
-                          </div>
-                        )}
-                      </AlertDescription>
-                    </AlertContent>
-                  </Alert>
+                        <span className="text-xs opacity-60">{timestampStr}</span>
+                      </div>
+                      <p className="text-sm font-medium text-white mb-3">
+                        {isCall ? `${caller} triggered a voice alert` : message.content}
+                      </p>
+                      <div className="flex items-center justify-between mt-3">
+                        <span className="text-xs opacity-70">From: {message.sender || caller}</span>
+                        <button className={`px-4 py-1.5 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 transition`}>
+                          Acknowledge
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                // 3. Normal / DM Messages
+                const isIncoming = message.type === "dm";
+                const isDm = message.type === "dm" || message.type === "dm_sent";
+                const role = message.role || "Field Responder";
+
+                return (
+                  <div key={`msg-${idx}`} className={`flex flex-col ${isSelf ? "items-end" : "items-start"} max-w-3xl mx-auto w-full`}>
+                    <div className="flex items-center gap-2 mb-1 px-1">
+                      <span className="text-xs font-medium text-slate-300">{message.sender}</span>
+                      {!isSelf && <span className="text-[10px] uppercase tracking-wider text-slate-500">{role}</span>}
+                      <span className="text-[10px] text-slate-600 ml-1">{timestampStr}</span>
+                    </div>
+                    <div className={`px-5 py-3.5 rounded-[20px] max-w-[85%] sm:max-w-[75%] text-[15px] leading-relaxed ${
+                      isDm 
+                        ? (isSelf ? "bg-sky-600 text-white rounded-br-sm" : "bg-sky-950/50 border border-sky-500/30 text-sky-50 rounded-bl-sm")
+                        : (isSelf ? "bg-white/10 text-white rounded-br-sm border border-white/5" : "bg-white/5 border border-white/10 text-slate-200 rounded-bl-sm")
+                    }`}>
+                      {message.content}
+                    </div>
+                    {!isSelf && (
+                      <div className="flex gap-3 mt-1.5 px-2 opacity-0 hover:opacity-100 transition-opacity">
+                        <button onClick={() => setSelectedUser(message.sender)} className="text-[11px] text-slate-500 hover:text-indigo-400 font-medium">Reply</button>
+                        <button onClick={() => {
+                            setSelectedUser(message.sender);
+                            setTimeout(() => {
+                              if (ws) ws.send(JSON.stringify({ type: "call_alert", targets: [message.sender], content: `Calling ${message.sender}` }));
+                            }, 50);
+                          }} className="text-[11px] text-slate-500 hover:text-rose-400 font-medium">
+                          Call
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
               <div ref={messagesEndRef} />
             </div>
+          )}
+        </main>
 
-            <div className="h-6 mt-2 flex items-center">
-              {typingUsernames.length > 0 && (
-                <div className="flex items-center gap-2 text-xs text-indigo-400 px-2 py-0.5">
-                  <span className="font-semibold">
-                    {typingUsernames.join(", ")} {typingUsernames.length === 1 ? "is" : "are"} typing
-                  </span>
-                  <span className="flex gap-0.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: '300ms' }} />
-                  </span>
-                </div>
-              )}
-            </div>
+        {/* Bottom Input Area */}
+        <div className="w-full max-w-3xl mx-auto pt-2">
+          <div className="h-5 flex items-center justify-center mb-1">
+            {typingUsernames.length > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                <span>{typingUsernames.join(", ")} is typing</span>
+                <span className="flex gap-0.5">
+                  <span className="h-1 w-1 rounded-full bg-slate-500 animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="h-1 w-1 rounded-full bg-slate-500 animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="h-1 w-1 rounded-full bg-slate-500 animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
+              </div>
+            )}
+          </div>
 
-            <form onSubmit={handleSendMessage} className="mt-2 flex flex-col gap-4 sm:flex-row">
+          <form onSubmit={handleSendMessage} className="relative group">
+            <div className="absolute inset-0 bg-gradient-to-b from-indigo-500/20 to-purple-500/20 rounded-[24px] blur-xl opacity-0 group-focus-within:opacity-100 transition duration-500" />
+            <div className="relative flex items-center bg-[#09090b] border border-white/10 rounded-[24px] px-2 py-2 shadow-2xl focus-within:border-white/20 transition-colors">
+              <div className="pl-3 pr-2">
+                <button type="button" className="text-slate-400 hover:text-white transition">
+                  <BookOpen className="h-5 w-5" />
+                </button>
+              </div>
               <input
                 value={input}
                 onChange={handleInputChange}
-                placeholder={selectedUser ? `Message ${selectedUser}` : "Message the channel"}
-                className="flex-1 rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-slate-100 outline-none focus:border-indigo-500"
+                placeholder={selectedUser ? `Reply privately to ${selectedUser}...` : "Message the global channel..."}
+                className="flex-1 bg-transparent py-3 px-2 text-[15px] text-white placeholder-slate-500 outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3 font-semibold text-white hover:bg-indigo-500"
+                disabled={!input.trim()}
+                className="flex items-center justify-center h-10 w-10 rounded-full bg-white text-black disabled:opacity-30 disabled:cursor-not-allowed hover:bg-slate-200 transition"
               >
-                <Send size={18} /> Send
+                <ArrowRight className="h-5 w-5" />
               </button>
-            </form>
-          </section>
-        </main>
+            </div>
+          </form>
+
+          {/* Action Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2 mt-4 text-xs">
+            <button
+              onClick={() => setSelectedUser("")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition ${!selectedUser ? "bg-indigo-500/20 border-indigo-500/30 text-indigo-300" : "bg-white/5 border-white/5 text-slate-400 hover:text-white hover:bg-white/10"}`}
+            >
+              <Users className="h-3.5 w-3.5" /> Global Chat
+            </button>
+            <button
+              onClick={handleCallAlert}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/5 bg-white/5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
+            >
+              <Phone className="h-3.5 w-3.5" /> Emergency Call
+            </button>
+            <button
+              onClick={handleBroadcast}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/5 bg-white/5 text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/20 transition"
+            >
+              <Bell className="h-3.5 w-3.5" /> Broadcast
+            </button>
+            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/5 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> {activeUsers.length} Online
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
