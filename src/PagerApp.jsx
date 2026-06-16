@@ -1069,9 +1069,9 @@ export default function PagerApp() {
                 initial={{ opacity: 0, x: -80 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.7 }}
-                className="relative flex h-full flex-col justify-between gap-10"
+                className="relative flex h-full w-full flex-col justify-center gap-16"
               >
-                <div>
+                <div className="flex flex-col items-start text-left">
                   <div className="inline-flex items-center justify-center rounded-3xl bg-slate-800/80 px-4 py-2 text-xs uppercase tracking-[0.3em] text-slate-300 shadow-sm shadow-slate-950/20">
                     <span className="text-cyan-300">Build Right Studios</span>
                   </div>
