@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
-import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, LogIn } from "lucide-react";
+import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen } from "lucide-react";
 import { cn } from "./lib/utils";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./components/ui/alert-1";
 import { Button } from "./components/ui/button-1";
@@ -854,8 +854,7 @@ export default function PagerApp() {
     const navItems = [
       { name: "Home", view: "home", icon: Home },
       { name: "Docs", view: "docs", icon: BookOpen },
-      { name: "About Us", view: "about", icon: Users },
-      { name: "Login", view: "login", icon: LogIn }
+      { name: "About Us", view: "about", icon: Users }
     ];
 
     let content = null;
@@ -1065,7 +1064,7 @@ export default function PagerApp() {
           style={{ background: "radial-gradient(ellipse at top left, rgba(56,189,248,0.06) 0%, transparent 45%), radial-gradient(ellipse at bottom right, rgba(99,102,241,0.08) 0%, transparent 50%), #020617" }}
         >
           <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-6 py-10 lg:px-12 w-full items-center z-10 mt-12">
-            <div className="hidden xl:flex rounded-[32px] p-10 w-full h-full bg-slate-900/70 border border-slate-800 backdrop-blur-sm">
+            <div className="hidden xl:flex rounded-[32px] p-10 w-full h-full bg-slate-900 border border-slate-800">
               <motion.section
                 initial={{ opacity: 0, x: -80 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -1117,7 +1116,7 @@ export default function PagerApp() {
               </motion.section>
             </div>
 
-            <div className="rounded-[32px] p-10 w-full h-full bg-slate-900/80 border border-slate-800 backdrop-blur-sm text-white">
+            <div className="rounded-[32px] p-10 w-full h-full bg-slate-900 border border-slate-800 text-white">
               <motion.section
                 initial={{ opacity: 0, x: 80 }}
                 animate={{ opacity: 1, x: 0 }}
