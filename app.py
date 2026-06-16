@@ -8,6 +8,9 @@ import asyncio
 from typing import Dict, Set
 import uvicorn
 import os
+import sqlite3
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 
 app = FastAPI()
 
@@ -24,11 +27,46 @@ app.add_middleware(
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-prod")
 ALGORITHM = "HS256"
 
-# In-memory storage (replace with database in production)
-users_db = {
-    "admin": {"password": "admin123", "email": "admin@pager.local", "role": "Supervisor"},
-    "user1": {"password": "pass123", "email": "user1@pager.local", "role": "Field Responder"},
-}
+# Setup Database and Argon2
+ph = PasswordHasher()
+DB_FILE = "pager.db"
+
+def get_db():
+    conn = sqlite3.connect(DB_FILE, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    conn = get_db()
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            username TEXT PRIMARY KEY,
+            password_hash TEXT NOT NULL,
+            email TEXT,
+            role TEXT DEFAULT 'Field Responder',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    conn.commit()
+    conn.close()
+
+init_db()
+
+def get_user_role(username: str) -> str:
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT role FROM users WHERE username = ?", (username,))
+    row = cursor.fetchone()
+    conn.close()
+    return row["role"] if row else "Field Responder"
+
+def get_all_users() -> list:
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT username FROM users")
+    users = [row["username"] for row in cursor.fetchall()]
+    conn.close()
+    return users
 
 messages_history = []
 active_connections: Dict[str, Set[WebSocket]] = {}  # {username: {websockets}}
@@ -74,14 +112,23 @@ def verify_token(token: str):
 # ==================== HTTP Routes ====================
 @app.post("/register", response_model=Token)
 async def register(user: User):
-    if user.username in users_db:
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT username FROM users WHERE username = ?", (user.username,))
+    if cursor.fetchone():
+        conn.close()
         raise HTTPException(status_code=400, detail="User already exists")
     
-    users_db[user.username] = {
-        "password": user.password,
-        "email": f"{user.username}@pager.local",
-        "role": user.role
-    }
+    password_hash = ph.hash(user.password)
+    email = f"{user.username}@pager.local"
+    
+    cursor.execute(
+        "INSERT INTO users (username, password_hash, email, role) VALUES (?, ?, ?, ?)",
+        (user.username, password_hash, email, user.role)
+    )
+    conn.commit()
+    conn.close()
+    
     token = create_token(user.username)
     return {
         "access_token": token,
@@ -92,8 +139,18 @@ async def register(user: User):
 
 @app.post("/login", response_model=Token)
 async def login(user: User):
-    # Strip role validation from login as only password/username matter
-    if user.username not in users_db or users_db[user.username]["password"] != user.password:
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT password_hash, role FROM users WHERE username = ?", (user.username,))
+    row = cursor.fetchone()
+    conn.close()
+    
+    if not row:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+        
+    try:
+        ph.verify(row["password_hash"], user.password)
+    except VerifyMismatchError:
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
     token = create_token(user.username)
@@ -101,13 +158,13 @@ async def login(user: User):
         "access_token": token,
         "token_type": "bearer",
         "username": user.username,
-        "role": users_db[user.username].get("role", "Field Responder")
+        "role": row["role"]
     }
 
 @app.get("/users")
 async def get_users():
     """Get list of all registered users"""
-    return {"users": list(users_db.keys())}
+    return {"users": get_all_users()}
 
 @app.get("/messages")
 async def get_messages(limit: int = 50):
@@ -142,7 +199,7 @@ async def websocket_endpoint(websocket: WebSocket):
         await broadcast({
             "type": "user_join",
             "username": username,
-            "role": users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder",
+            "role": get_user_role(username),
             "status": "available",
             "timestamp": datetime.now().isoformat()
         })
@@ -153,7 +210,7 @@ async def websocket_endpoint(websocket: WebSocket):
             "users": [
                 {
                     "username": u,
-                    "role": users_db[u].get("role", "Field Responder") if u in users_db else "Field Responder",
+                    "role": get_user_role(u),
                     "status": active_statuses.get(u, "available")
                 }
                 for u in active_connections.keys()
@@ -169,14 +226,14 @@ async def websocket_endpoint(websocket: WebSocket):
             if msg["type"] == "channel_msg":
                 # Global channel message
                 msg["sender"] = username
-                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
+                msg["role"] = get_user_role(username)
                 messages_history.append(msg)
                 await broadcast(msg)
             
             elif msg["type"] == "dm":
                 # Direct message to specific user
                 msg["sender"] = username
-                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
+                msg["role"] = get_user_role(username)
                 target = msg["target"]
                 
                 # Send to target user if online
@@ -194,7 +251,7 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg["type"] == "call_alert":
                 # Alert specific user(s)
                 msg["sender"] = username
-                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
+                msg["role"] = get_user_role(username)
                 targets = msg.get("targets", [])
                 
                 for target in targets:
@@ -206,7 +263,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 await broadcast({
                     "type": "call_initiated",
                     "caller": username,
-                    "role": users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder",
+                    "role": get_user_role(username),
                     "targets": targets,
                     "timestamp": datetime.now().isoformat()
                 })
@@ -214,7 +271,7 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg["type"] == "broadcast":
                 # Broadcast alert to everyone
                 msg["sender"] = username
-                msg["role"] = users_db[username].get("role", "Field Responder") if username in users_db else "Field Responder"
+                msg["role"] = get_user_role(username)
                 await broadcast(msg)
 
             elif msg["type"] == "status_update":
