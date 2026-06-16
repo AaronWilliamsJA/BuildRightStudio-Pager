@@ -1107,12 +1107,6 @@ export default function PagerApp() {
                   </div>
                 </div>
 
-                <div className="grid gap-3 text-sm text-slate-500">
-                  <div className="rounded-3xl border border-white/10 bg-black/40 p-4 text-slate-300">
-                    <p className="font-semibold text-slate-100">All sign in and signup fields use the same design.</p>
-                    <p className="mt-2 text-slate-400">No Google button. Just username, password, and strong Dispatch branding.</p>
-                  </div>
-                </div>
               </motion.section>
             </div>
 
