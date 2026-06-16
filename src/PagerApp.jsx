@@ -1148,12 +1148,12 @@ export default function PagerApp() {
             <h1 className="text-lg font-semibold tracking-tight">Dispatch Hub</h1>
           </div>
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-3 py-1.5 hover:bg-white/10 transition cursor-pointer">
+            <div className="relative flex items-center gap-2 bg-white/5 border border-white/10 rounded-full px-3 py-1.5 hover:bg-white/10 transition focus-within:ring-2 focus-within:ring-emerald-500/50">
               <span className={cn("h-2 w-2 rounded-full", STATUS_COLORS[myStatus] || "bg-emerald-400")} />
               <select
                 value={myStatus}
                 onChange={handleStatusChange}
-                className="bg-transparent text-xs text-white focus:outline-none cursor-pointer border-none font-medium appearance-none outline-none"
+                className="bg-transparent text-xs text-white focus:outline-none cursor-pointer border-none font-medium pr-2 outline-none"
               >
                 <option value="available" className="bg-slate-900 text-white">Available</option>
                 <option value="busy" className="bg-slate-900 text-white">Busy</option>
