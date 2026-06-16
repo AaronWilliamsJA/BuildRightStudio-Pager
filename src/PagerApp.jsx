@@ -15,156 +15,7 @@ import {
 
 
 
-// WebGL Shader Background Component
-const ShaderBackground = ({ color1 = [0.03, 0.03, 0.03], color2 = [0.18, 0.18, 0.22] }) => {
-  const canvasRef = useRef(null);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const gl = canvas.getContext("webgl");
-    if (!gl) {
-      console.error("WebGL not supported");
-      return;
-    }
-
-    // Vertex shader source
-    const vsSource = `
-      attribute vec2 position;
-      varying vec2 vUv;
-      void main() {
-        vUv = position * 0.5 + 0.5;
-        gl_Position = vec4(position, 0.0, 1.0);
-      }
-    `;
-
-    // Fragment shader source
-    const fsSource = `
-      precision highp float;
-      uniform float time;
-      uniform float intensity;
-      uniform vec3 color1;
-      uniform vec3 color2;
-      varying vec2 vUv;
-
-      void main() {
-        vec2 uv = vUv;
-        float noise = sin(uv.x * 20.0 + time) * cos(uv.y * 15.0 + time * 0.8);
-        noise += sin(uv.x * 35.0 - time * 2.0) * cos(uv.y * 25.0 + time * 1.2) * 0.5;
-        
-        vec3 color = mix(color1, color2, noise * 0.5 + 0.5);
-        color = mix(color, vec3(1.0), pow(abs(noise), 2.0) * intensity);
-        
-        float glow = 1.0 - length(uv - 0.5) * 2.0;
-        glow = pow(glow, 2.0);
-        
-        gl_FragColor = vec4(color * glow, glow * 0.8);
-      }
-    `;
-
-    // Shader compilation helper
-    const compileShader = (source, type) => {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        console.error("Shader compile error:", gl.getShaderInfoLog(shader));
-        gl.deleteShader(shader);
-        return null;
-      }
-      return shader;
-    };
-
-    const vs = compileShader(vsSource, gl.VERTEX_SHADER);
-    const fs = compileShader(fsSource, gl.FRAGMENT_SHADER);
-    if (!vs || !fs) return;
-
-    // Link program
-    const program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      console.error("Program link error:", gl.getProgramInfoLog(program));
-      return;
-    }
-
-    gl.useProgram(program);
-
-    // Quad geometry (2 triangles covering screen)
-    const vertices = new Float32Array([
-      -1, -1,
-       1, -1,
-      -1,  1,
-      -1,  1,
-       1, -1,
-       1,  1,
-    ]);
-
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
-
-    const positionLoc = gl.getAttribLocation(program, "position");
-    gl.enableVertexAttribArray(positionLoc);
-    gl.vertexAttribPointer(positionLoc, 2, gl.FLOAT, false, 0, 0);
-
-    // Uniform locations
-    const timeLoc = gl.getUniformLocation(program, "time");
-    const intensityLoc = gl.getUniformLocation(program, "intensity");
-    const c1Loc = gl.getUniformLocation(program, "color1");
-    const c2Loc = gl.getUniformLocation(program, "color2");
-
-    let animationFrameId;
-    let startTime = Date.now();
-
-    const resizeCanvas = () => {
-      const dpr = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth * dpr;
-      const height = canvas.clientHeight * dpr;
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      }
-    };
-
-    const render = () => {
-      resizeCanvas();
-
-      const elapsedSeconds = (Date.now() - startTime) / 1000.0;
-      const intensity = 1.0 + Math.sin(elapsedSeconds * 2.0) * 0.3;
-
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-
-      gl.uniform1f(timeLoc, elapsedSeconds);
-      gl.uniform1f(intensityLoc, intensity * 0.2); // toned down intensity to keep text extremely readable
-      gl.uniform3fv(c1Loc, color1);
-      gl.uniform3fv(c2Loc, color2);
-
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-      animationFrameId = requestAnimationFrame(render);
-    };
-
-    render();
-
-    return () => {
-      cancelAnimationFrame(animationFrameId);
-      gl.deleteProgram(program);
-      gl.deleteBuffer(buffer);
-    };
-  }, [color1, color2]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      className="w-full h-full absolute inset-0 -z-10 pointer-events-none block"
-    />
-  );
-};
 
 /* -----------------------------------------------------------------------------
  * SPONSOR / SUPPORTER NAMES
@@ -546,20 +397,7 @@ const STATUS_COLORS = {
   dnd: "bg-rose-500",
 };
 
-const getRoleBadge = (role) => {
-  switch (role) {
-    case "Supervisor":
-      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">Supervisor 🟣</span>;
-    case "Radio Operator":
-      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Radio Operator 🟢</span>;
-    case "Field Responder":
-      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">Field Responder 🔵</span>;
-    case "Command Staff":
-      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/30">Command Staff 🔴</span>;
-    default:
-      return <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-500/20 text-slate-300 border border-slate-500/30">{role}</span>;
-  }
-};
+
 
 export default function PagerApp() {
   const BACKEND_URL = "https://dispatch-cjus.onrender.com";
@@ -567,6 +405,7 @@ export default function PagerApp() {
 
   const [auth, setAuth] = useState(null);
   const [messages, setMessages] = useState([]);
+  // eslint-disable-next-line no-unused-vars
   const [users, setUsers] = useState([]);
   const [input, setInput] = useState("");
   const [selectedUser, setSelectedUser] = useState(null);
@@ -1389,6 +1228,7 @@ export default function PagerApp() {
                 }
 
                 // 3. Normal / DM Messages
+                // eslint-disable-next-line no-unused-vars
                 const isIncoming = message.type === "dm";
                 const isDm = message.type === "dm" || message.type === "dm_sent";
                 const role = message.role || "Field Responder";
