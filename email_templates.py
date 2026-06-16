@@ -27,27 +27,6 @@ def get_welcome_email_html(username: str) -> str:
             overflow: hidden;
             box-shadow: 0 4px 15px rgba(0,0,0,0.5);
         }}
-        .header-image {{
-            background-color: #0d1b11;
-            width: 100%;
-            padding: 30px 20px;
-            text-align: center;
-            border-bottom: 2px solid #5bff5b;
-            box-sizing: border-box;
-            background-image: radial-gradient(circle at center, #1b3a24 0%, #0d1b11 100%);
-        }}
-        .header-image h2 {{
-            color: #ffffff;
-            margin: 0;
-            font-size: 24px;
-            letter-spacing: 2px;
-            font-weight: normal;
-        }}
-        .header-image p {{
-            color: #5bff5b;
-            margin: 10px 0 0 0;
-            font-size: 14px;
-        }}
         .content {{
             padding: 40px 30px;
         }}
@@ -83,17 +62,6 @@ def get_welcome_email_html(username: str) -> str:
             margin-top: 40px;
             padding-top: 20px;
             border-top: 1px dashed #cccccc;
-            display: flex;
-            align-items: center;
-        }}
-        .avatar {{
-            width: 60px;
-            height: 60px;
-            border-radius: 50%;
-            background-color: #e0e0e0;
-            margin-right: 15px;
-            display: inline-block;
-            vertical-align: middle;
         }}
         .signature-text {{
             display: inline-block;
@@ -126,39 +94,30 @@ def get_welcome_email_html(username: str) -> str:
     <body>
         <div class="wrapper">
             <div class="card">
-                <div class="header-image">
-                    <h2>UNPACKED</h2>
-                    <p>Planet Dispatch (Unpacked Day 1) &nbsp;&nbsp; Points total: <span style="color:#ffffff;">450</span></p>
-                </div>
                 <div class="content">
-                    <h1>Welcome to Planet Dispatch</h1>
+                    <h1>Welcome to Build Right Studios Pager</h1>
                     
-                    <p>Ah, Astronaut {username}, so glad you could make it! I'm Molly, and I will be your alien guide over the next two days.</p>
+                    <p>Hello {username}, welcome aboard! We are excited to have you join our operations.</p>
                     
-                    <p>Heard there was some turbulence and a brief stop on that wretched planet Churn-7. But you're safe now on Planet Dispatch.</p>
+                    <p>Build Right Studios Pager is your central hub for real-time dispatch, instant alerts, and secure direct communications across all network stations.</p>
                     
-                    <p>Enjoy two-half days of learning from Earth's best communicators.</p>
+                    <p>Prepare for deployment.</p>
                     
                     <div class="button-container">
-                        <a href="#" class="button">Enter Dispatch Hub</a>
+                        <a href="https://pager-app-package.vercel.app/" class="button">OPEN PAGER</a>
                     </div>
                     
-                    <p>Signals you won't want to miss:</p>
+                    <p>Core systems online:</p>
                     <ul style="padding-left: 20px;">
                         <li style="margin-bottom: 10px;"><strong>Global Comms</strong> - See how AI agents classify radio chatter automatically.</li>
                         <li style="margin-bottom: 10px;"><strong>Direct Messaging</strong> - Instant secure comms between units.</li>
                         <li style="margin-bottom: 10px;"><strong>Emergency Alerts</strong> - Instant dispatch signals across the network.</li>
                     </ul>
                     
-                    <p>Grab your rocket fuel, show up, and collect <strong>+200 mission points</strong> towards the mystery prize.</p>
-                    
-                    <p>See you in there, astronaut.</p>
-                    
                     <div class="footer">
-                        <div class="avatar" style="background-image: url('https://i.pravatar.cc/150?img=5'); background-size: cover;"></div>
                         <div class="signature-text">
-                            <p class="signature-name">Möl'lysär-8</p>
-                            <p class="signature-title">Cartographer of Content<br>Planet Dispatch</p>
+                            <p class="signature-name">Dispatch Command</p>
+                            <p class="signature-title">Build Right Studios Pager</p>
                         </div>
                     </div>
                 </div>
@@ -166,10 +125,7 @@ def get_welcome_email_html(username: str) -> str:
             
             <div class="outer-footer">
                 <p>&#10093;&#10093;</p>
-                <p>
-                    <a href="#">LinkedIn</a> | <a href="#">X</a> | <a href="#">YouTube</a> | <a href="#">Instagram</a>
-                </p>
-                <p>Don't want to receive learning and events updates? <a href="#">Review your email preferences</a>.</p>
+                <p>Don't want to receive updates? <a href="#">Review your email preferences</a>.</p>
             </div>
         </div>
     </body>
