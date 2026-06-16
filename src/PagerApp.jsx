@@ -459,6 +459,8 @@ function PixelHero({
   primaryCta = "Go to Login",
   primaryCtaMobile = "Login",
   onPrimaryClick,
+  onDocsClick,
+  onAboutClick,
 }) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [themeColors, setThemeColors] = useState([]);
@@ -498,6 +500,16 @@ function PixelHero({
             100% { background-position: 0% center; }
         }
       `}</style>
+
+      {/* Top Glass Navigation Bar */}
+      <div className="absolute top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4 backdrop-blur-md bg-slate-950/20 border-b border-white/5 pointer-events-auto">
+        <div className="text-sm font-semibold tracking-wider text-cyan-300">BUILD RIGHT</div>
+        <div className="flex gap-6 items-center">
+          <button onClick={onDocsClick} className="text-sm font-medium text-slate-300 hover:text-white transition cursor-pointer">Docs</button>
+          <button onClick={onAboutClick} className="text-sm font-medium text-slate-300 hover:text-white transition cursor-pointer">About Us</button>
+          <button onClick={onPrimaryClick} className="text-sm font-medium bg-white/10 hover:bg-white/20 border border-white/20 rounded-full px-4 py-1.5 transition cursor-pointer">Login</button>
+        </div>
+      </div>
 
       {/* Permanent canvas background */}
       <div className="absolute inset-0 z-0 pointer-events-none">
@@ -883,7 +895,158 @@ export default function PagerApp() {
           primaryCta="Go to Login"
           primaryCtaMobile="Login"
           onPrimaryClick={() => setView("login")}
+          onDocsClick={() => setView("docs")}
+          onAboutClick={() => setView("about")}
         />
+      );
+    }
+
+    if (view === "docs") {
+      return (
+        <div
+          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-12"
+          style={{
+            background: `url("/dark_water_background.png") center center`,
+            animation: "moveBackground 60s linear infinite",
+          }}
+        >
+          <GlassFilter />
+          <button
+            onClick={() => setView("home")}
+            className="absolute top-6 left-6 text-sm text-slate-300 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-full px-4 py-2 transition font-medium z-20 cursor-pointer animate-pulse"
+          >
+            ← Back
+          </button>
+          <div className="mx-auto max-w-4xl w-full z-10 my-12">
+            <GlassEffect className="rounded-[32px] p-8 md:p-12 w-full h-full text-white">
+              <div className="space-y-8">
+                <div>
+                  <span className="text-xs uppercase tracking-[0.25em] text-cyan-400 font-semibold">Documentation</span>
+                  <h1 className="text-4xl font-extrabold mt-2">Dispatch System Operations</h1>
+                  <p className="text-slate-400 mt-2">Operating instructions, radio protocols and technical integration overview.</p>
+                </div>
+
+                <div className="border-t border-white/10 pt-6 space-y-6 text-sm leading-relaxed text-slate-300">
+                  <section className="space-y-2">
+                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>1. Emergency Alert Broadcasts</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">Protocol</span>
+                    </h2>
+                    <p>
+                      Triggered via the <strong className="text-amber-400">Broadcast Alert</strong> tool. Broadcasts send a system-wide high-priority alert card to all active dispatchers. Used exclusively for critical events requiring immediate team response.
+                    </p>
+                  </section>
+
+                  <section className="space-y-2">
+                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>2. Operational Role Badges</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">System</span>
+                    </h2>
+                    <p>
+                      Responders are categorized into four specialized operational groups. The assignment ensures coordination during incidents:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-1 mt-2">
+                      <li><strong className="text-purple-300">Supervisor 🟣</strong>: Operational oversight, incident approval, and general channels control.</li>
+                      <li><strong className="text-emerald-300">Radio Operator 🟢</strong>: Direct radio channel coordination, call queues routing, and status logging.</li>
+                      <li><strong className="text-blue-300">Field Responder 🔵</strong>: Active on-site response crews, reporting status updates directly from coordinates.</li>
+                      <li><strong className="text-red-300">Command Staff 🔴</strong>: Incident command authority, managing multi-agency emergency responses.</li>
+                    </ul>
+                  </section>
+
+                  <section className="space-y-2">
+                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>3. Real-Time Status States</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">WebSockets</span>
+                    </h2>
+                    <p>
+                      Dispatchers can update their active presence using the header dropdown. This changes their visual status dot indicator color instantly:
+                    </p>
+                    <ul className="list-disc pl-5 space-y-1 mt-2">
+                      <li>🟢 <strong className="text-white">Available</strong>: Ready to receive emergency alerts and radio traffic calls.</li>
+                      <li>🟡 <strong className="text-white">Busy</strong>: Currently coordinating active response operations. High priority alerts only.</li>
+                      <li>🔴 <strong className="text-white">Do Not Disturb</strong>: Off the dispatch cycle. No system sound alerts will trigger.</li>
+                    </ul>
+                  </section>
+
+                  <section className="space-y-2">
+                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>4. WebSocket API Commands</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">Developer</span>
+                    </h2>
+                    <p>
+                      The dispatch frontend communicates using a lightweight JSON frame WebSocket layer:
+                    </p>
+                    <pre className="bg-black/40 border border-white/5 rounded-2xl p-4 font-mono text-xs overflow-x-auto text-cyan-300 space-y-1">
+{`// Status Updates
+ws.send(JSON.stringify({ type: "status_update", status: "busy" }));
+
+// Typing Alert
+ws.send(JSON.stringify({ type: "typing", typing: true }));`}
+                    </pre>
+                  </section>
+                </div>
+              </div>
+            </GlassEffect>
+          </div>
+        </div>
+      );
+    }
+
+    if (view === "about") {
+      return (
+        <div
+          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-12"
+          style={{
+            background: `url("/dark_water_background.png") center center`,
+            animation: "moveBackground 60s linear infinite",
+          }}
+        >
+          <GlassFilter />
+          <button
+            onClick={() => setView("home")}
+            className="absolute top-6 left-6 text-sm text-slate-300 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-full px-4 py-2 transition font-medium z-20 cursor-pointer animate-pulse"
+          >
+            ← Back
+          </button>
+          <div className="mx-auto max-w-3xl w-full z-10 my-12">
+            <GlassEffect className="rounded-[32px] p-8 md:p-12 w-full h-full text-white text-center">
+              <div className="space-y-8">
+                <div className="flex flex-col items-center justify-center">
+                  <span className="text-xs uppercase tracking-[0.25em] text-cyan-400 font-semibold mb-2">Our Mission</span>
+                  <h1 className="text-4xl font-extrabold">Build Right Studios</h1>
+                  <p className="text-slate-300 mt-4 max-w-md leading-relaxed text-sm md:text-base">
+                    We design state-of-the-art interactive platforms with rich graphics, glassmorphism design layouts, and refined micro-motion physics.
+                  </p>
+                </div>
+
+                <div className="border-t border-white/10 pt-8 grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
+                  <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-2">
+                    <div className="text-lg font-bold text-white">High Fidelity</div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Custom WebGL shaders and physical pixel-collision animation layers for visual excellence.
+                    </p>
+                  </div>
+                  <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-2">
+                    <div className="text-lg font-bold text-white">Real-Time</div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Powered by asynchronous WebSocket streams ensuring instant event delivery and alerts synchronization.
+                    </p>
+                  </div>
+                  <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-2">
+                    <div className="text-lg font-bold text-white">Critical Ops</div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Interfaces customized for emergency communication dispatch control rooms and squad networks.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="border-t border-white/10 pt-6 text-xs text-slate-400">
+                  Built by the team at Build Right Studios. Designed to wow.
+                </div>
+              </div>
+            </GlassEffect>
+          </div>
+        </div>
       );
     }
 
