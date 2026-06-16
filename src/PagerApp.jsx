@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "framer-motion";
-import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Bell, Send, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, LogIn } from "lucide-react";
 import { cn } from "./lib/utils";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./components/ui/alert-1";
 import { Button } from "./components/ui/button-1";
@@ -575,6 +575,59 @@ function PixelHero({
   );
 }
 
+export function NavBar({ items, activeTab, onTabChange, className }) {
+  return (
+    <div
+      className={cn(
+        "fixed bottom-6 sm:bottom-auto sm:top-6 left-1/2 -translate-x-1/2 z-50 pt-0 sm:pt-0 pointer-events-auto",
+        className,
+      )}
+    >
+      <div className="flex items-center gap-1 sm:gap-3 bg-slate-950/40 border border-white/10 backdrop-blur-lg py-1.5 px-2 rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.view;
+
+          return (
+            <button
+              key={item.name}
+              onClick={() => onTabChange(item.view)}
+              className={cn(
+                "relative cursor-pointer text-xs sm:text-sm font-semibold px-4 sm:px-6 py-2 rounded-full transition-colors focus:outline-none border-none bg-transparent outline-none select-none",
+                "text-slate-400 hover:text-white",
+                isActive && "text-cyan-300",
+              )}
+            >
+              <span className="hidden md:inline">{item.name}</span>
+              <span className="md:hidden">
+                <Icon size={18} strokeWidth={2.5} />
+              </span>
+              {isActive && (
+                <motion.div
+                  layoutId="lamp"
+                  className="absolute inset-0 w-full bg-cyan-400/5 rounded-full -z-10"
+                  initial={false}
+                  transition={{
+                    type: "spring",
+                    stiffness: 300,
+                    damping: 30,
+                  }}
+                >
+                  <div className="absolute -top-2 left-1/2 -translate-x-1/2 w-8 h-1 bg-cyan-400 rounded-t-full">
+                    <div className="absolute w-12 h-6 bg-cyan-400/20 rounded-full blur-md -top-2 -left-2" />
+                    <div className="absolute w-8 h-6 bg-cyan-400/20 rounded-full blur-md -top-1" />
+                    <div className="absolute w-4 h-4 bg-cyan-400/20 rounded-full blur-sm top-0 left-2" />
+                  </div>
+                </motion.div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const STATUS_COLORS = {
   available: "bg-emerald-400",
   busy: "bg-amber-400",
@@ -886,8 +939,17 @@ export default function PagerApp() {
   };
 
   if (!auth) {
+    const navItems = [
+      { name: "Home", view: "home", icon: Home },
+      { name: "Docs", view: "docs", icon: BookOpen },
+      { name: "About Us", view: "about", icon: Users },
+      { name: "Login", view: "login", icon: LogIn }
+    ];
+
+    let content = null;
+
     if (view === "home") {
-      return (
+      content = (
         <PixelHero
           word1="Build Right"
           word2="Studios."
@@ -899,90 +961,125 @@ export default function PagerApp() {
           onAboutClick={() => setView("about")}
         />
       );
-    }
-
-    if (view === "docs") {
-      return (
+    } else if (view === "docs") {
+      content = (
         <div
-          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-12"
+          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32"
           style={{
             background: `url("/dark_water_background.png") center center`,
             animation: "moveBackground 60s linear infinite",
           }}
         >
           <GlassFilter />
-          <button
-            onClick={() => setView("home")}
-            className="absolute top-6 left-6 text-sm text-slate-300 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-full px-4 py-2 transition font-medium z-20 cursor-pointer animate-pulse"
-          >
-            ← Back
-          </button>
           <div className="mx-auto max-w-4xl w-full z-10 my-12">
             <GlassEffect className="rounded-[32px] p-8 md:p-12 w-full h-full text-white">
               <div className="space-y-8">
                 <div>
                   <span className="text-xs uppercase tracking-[0.25em] text-cyan-400 font-semibold">Documentation</span>
                   <h1 className="text-4xl font-extrabold mt-2">Dispatch System Operations</h1>
-                  <p className="text-slate-400 mt-2">Operating instructions, radio protocols and technical integration overview.</p>
+                  <p className="text-slate-400 mt-2">Complete operating instructions, radio protocols, schema specifications and incident workflows.</p>
                 </div>
 
-                <div className="border-t border-white/10 pt-6 space-y-6 text-sm leading-relaxed text-slate-300">
-                  <section className="space-y-2">
+                <div className="border-t border-white/10 pt-6 space-y-8 text-sm leading-relaxed text-slate-300">
+                  <section className="space-y-3">
                     <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                      <span>1. Emergency Alert Broadcasts</span>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">Protocol</span>
+                      <span>1. System Architecture & Core Objectives</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">System</span>
                     </h2>
                     <p>
-                      Triggered via the <strong className="text-amber-400">Broadcast Alert</strong> tool. Broadcasts send a system-wide high-priority alert card to all active dispatchers. Used exclusively for critical events requiring immediate team response.
+                      The Build Right Studios Dispatch Dashboard is engineered for low-latency operational sync across squad crews. It coordinates real-time emergency events, voice dispatch requests, and direct messaging channels.
+                    </p>
+                    <p>
+                      Using synchronous WebSocket pipelines, the application updates status states, active responder registries, and text alerts instantly. The visual presentation leverages GPU-accelerated WebGL noise rendering loops behind frosted glass filters to ensure high readability under demanding operations.
                     </p>
                   </section>
 
-                  <section className="space-y-2">
+                  <section className="space-y-3">
                     <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                      <span>2. Operational Role Badges</span>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">System</span>
+                      <span>2. Operational Role Responsibilities</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">Registry</span>
                     </h2>
                     <p>
-                      Responders are categorized into four specialized operational groups. The assignment ensures coordination during incidents:
+                      All active accounts select a specific operational role during registry. Roles dictate command permissions and response protocols:
                     </p>
-                    <ul className="list-disc pl-5 space-y-1 mt-2">
-                      <li><strong className="text-purple-300">Supervisor 🟣</strong>: Operational oversight, incident approval, and general channels control.</li>
-                      <li><strong className="text-emerald-300">Radio Operator 🟢</strong>: Direct radio channel coordination, call queues routing, and status logging.</li>
-                      <li><strong className="text-blue-300">Field Responder 🔵</strong>: Active on-site response crews, reporting status updates directly from coordinates.</li>
-                      <li><strong className="text-red-300">Command Staff 🔴</strong>: Incident command authority, managing multi-agency emergency responses.</li>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                      <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                        <strong className="text-purple-300 flex items-center gap-1">Supervisor 🟣</strong>
+                        <p className="text-xs text-slate-400">Maintains complete operational oversight. Coordinates high-level emergency alerts and performs regular response logging.</p>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                        <strong className="text-emerald-300 flex items-center gap-1">Radio Operator 🟢</strong>
+                        <p className="text-xs text-slate-400">Responsible for active radio channel routing, call queue tracking, and live communications backup.</p>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                        <strong className="text-blue-300 flex items-center gap-1">Field Responder 🔵</strong>
+                        <p className="text-xs text-slate-400">Active crews deployed on the ground. Updates location updates, status states, and triggers voice assist alerts.</p>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-white/5 border border-white/10 space-y-1">
+                        <strong className="text-red-300 flex items-center gap-1">Command Staff 🔴</strong>
+                        <p className="text-xs text-slate-400">Directs incident command centers. Authorized to issue high-priority system-wide broadcast alerts.</p>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="space-y-3">
+                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>3. Emergency Alert & Voice Protocol (SOP)</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">SOP</span>
+                    </h2>
+                    <p>
+                      To ensure order during incidents, dispatchers must adhere to standard emergency trigger rules:
+                    </p>
+                    <ul className="list-decimal pl-5 space-y-2 mt-2">
+                      <li>
+                        <strong>Triggering General Alerts</strong>: Press the <span className="text-rose-400">Call Alert</span> or <span className="text-amber-400">Broadcast Alert</span> button in the sidebar. This triggers high-volume system tones and updates all screens.
+                      </li>
+                      <li>
+                        <strong>Targeted Dispatch Calls</strong>: Highlight a specific user in the Online Users sidebar. The call alert action will change to target that user specifically.
+                      </li>
+                      <li>
+                        <strong>Acknowledging Alerts</strong>: Click the acknowledge button inside the broadcast or voice call card immediately upon receipt.
+                      </li>
                     </ul>
                   </section>
 
-                  <section className="space-y-2">
+                  <section className="space-y-3">
                     <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                      <span>3. Real-Time Status States</span>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">WebSockets</span>
-                    </h2>
-                    <p>
-                      Dispatchers can update their active presence using the header dropdown. This changes their visual status dot indicator color instantly:
-                    </p>
-                    <ul className="list-disc pl-5 space-y-1 mt-2">
-                      <li>🟢 <strong className="text-white">Available</strong>: Ready to receive emergency alerts and radio traffic calls.</li>
-                      <li>🟡 <strong className="text-white">Busy</strong>: Currently coordinating active response operations. High priority alerts only.</li>
-                      <li>🔴 <strong className="text-white">Do Not Disturb</strong>: Off the dispatch cycle. No system sound alerts will trigger.</li>
-                    </ul>
-                  </section>
-
-                  <section className="space-y-2">
-                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                      <span>4. WebSocket API Commands</span>
+                      <span>4. WebSocket JSON Schema Specs</span>
                       <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">Developer</span>
                     </h2>
                     <p>
-                      The dispatch frontend communicates using a lightweight JSON frame WebSocket layer:
+                      Developers looking to integrate tactical terminals can hook into the WebSocket server directly. Every message payload is structured as a JSON frame:
                     </p>
-                    <pre className="bg-black/40 border border-white/5 rounded-2xl p-4 font-mono text-xs overflow-x-auto text-cyan-300 space-y-1">
-{`// Status Updates
-ws.send(JSON.stringify({ type: "status_update", status: "busy" }));
+                    <pre className="bg-black/40 border border-white/5 rounded-2xl p-4 font-mono text-xs overflow-x-auto text-cyan-300 space-y-2 leading-normal">
+{`// 1. Broadcast Emergency Alerts
+{
+  "type": "broadcast",
+  "content": "CRITICAL UPDATE: Evacuation ordered for Sector-4"
+}
 
-// Typing Alert
-ws.send(JSON.stringify({ type: "typing", typing: true }));`}
+// 2. Transmit Live Typing States
+{
+  "type": "typing",
+  "typing": true
+}
+
+// 3. Update Status
+{
+  "type": "status_update",
+  "status": "busy" // available, busy, or dnd
+}`}
                     </pre>
+                  </section>
+
+                  <section className="space-y-3">
+                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                      <span>5. Presence Synchronization</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Sync</span>
+                    </h2>
+                    <p>
+                      Active terminals monitor socket heartbeats. If a user changes their status from the dropdown menu, the status state triggers a database update and re-syncs the active users list on all dispatch screens within ~15ms.
+                    </p>
                   </section>
                 </div>
               </div>
@@ -990,274 +1087,281 @@ ws.send(JSON.stringify({ type: "typing", typing: true }));`}
           </div>
         </div>
       );
-    }
-
-    if (view === "about") {
-      return (
+    } else if (view === "about") {
+      content = (
         <div
-          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-12"
+          className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32"
           style={{
             background: `url("/dark_water_background.png") center center`,
             animation: "moveBackground 60s linear infinite",
           }}
         >
           <GlassFilter />
-          <button
-            onClick={() => setView("home")}
-            className="absolute top-6 left-6 text-sm text-slate-300 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-full px-4 py-2 transition font-medium z-20 cursor-pointer animate-pulse"
-          >
-            ← Back
-          </button>
-          <div className="mx-auto max-w-3xl w-full z-10 my-12">
+          <div className="mx-auto max-w-4xl w-full z-10 my-12">
             <GlassEffect className="rounded-[32px] p-8 md:p-12 w-full h-full text-white text-center">
               <div className="space-y-8">
                 <div className="flex flex-col items-center justify-center">
                   <span className="text-xs uppercase tracking-[0.25em] text-cyan-400 font-semibold mb-2">Our Mission</span>
                   <h1 className="text-4xl font-extrabold">Build Right Studios</h1>
-                  <p className="text-slate-300 mt-4 max-w-md leading-relaxed text-sm md:text-base">
-                    We design state-of-the-art interactive platforms with rich graphics, glassmorphism design layouts, and refined micro-motion physics.
+                  <p className="text-slate-300 mt-4 max-w-xl leading-relaxed text-sm md:text-base">
+                    We engineer premium high-fidelity software platforms, leveraging glassmorphism designs, GPU-accelerated graphics loops, and low-latency synchronization channels for tactical operations.
                   </p>
                 </div>
 
                 <div className="border-t border-white/10 pt-8 grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
                   <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-2">
-                    <div className="text-lg font-bold text-white">High Fidelity</div>
+                    <div className="text-lg font-bold text-white">Visual Excellence</div>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      Custom WebGL shaders and physical pixel-collision animation layers for visual excellence.
+                      Custom WebGL shaders, math physics animation grids, and frosted glass layer properties are tailored to avoid standard browser aesthetics.
                     </p>
                   </div>
                   <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-2">
-                    <div className="text-lg font-bold text-white">Real-Time</div>
+                    <div className="text-lg font-bold text-white">Low-Latency Core</div>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      Powered by asynchronous WebSocket streams ensuring instant event delivery and alerts synchronization.
+                      Powered by lightweight WebSocket broadcast servers that eliminate duplicate connection loops and ensure messages arrive instantly.
                     </p>
                   </div>
                   <div className="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-2">
-                    <div className="text-lg font-bold text-white">Critical Ops</div>
+                    <div className="text-lg font-bold text-white">Mission-Ready</div>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      Interfaces customized for emergency communication dispatch control rooms and squad networks.
+                      Designed explicitly to withstand critical emergency dispatch room demands, featuring clear operational badges and typing status indicators.
                     </p>
                   </div>
                 </div>
 
+                <div className="border-t border-white/10 pt-8 text-left space-y-4">
+                  <h3 className="text-lg font-bold text-white">Our Engineering Teams</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-400">
+                    <div className="space-y-1">
+                      <strong className="text-slate-200">Creative Direction & Shaders</strong>
+                      <p>Designs WebGL particle layers, fluid backgrounds, and interactive framer-motion UI micro-interactions.</p>
+                    </div>
+                    <div className="space-y-1">
+                      <strong className="text-slate-200">Real-Time Core Infra</strong>
+                      <p>Maintains high-performance Python FastAPI websocket logic, connection registry maps, and state management.</p>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="border-t border-white/10 pt-6 text-xs text-slate-400">
-                  Built by the team at Build Right Studios. Designed to wow.
+                  Copyright &copy; {new Date().getFullYear()} Build Right Studios. Built with precision and care.
                 </div>
               </div>
             </GlassEffect>
           </div>
         </div>
       );
-    }
+    } else if (view === "login") {
+      const loginLabel = isRegistering ? "Create account" : "Welcome back";
+      const loginSubLabel = isRegistering ? "Finish signup and join Dispatch" : "Sign in to your account";
 
-    const loginLabel = isRegistering ? "Create account" : "Welcome back";
-    const loginSubLabel = isRegistering ? "Finish signup and join Dispatch" : "Sign in to your account";
-
-    return (
-      <div
-        className="min-h-screen h-full flex items-center justify-center font-light relative overflow-hidden w-full px-4"
-        style={{
-          background: `url("/dark_water_background.png") center center`,
-          animation: "moveBackground 60s linear infinite",
-        }}
-      >
-        <GlassFilter />
-        <button
-          onClick={() => setView("home")}
-          className="absolute top-6 left-6 text-sm text-slate-300 hover:text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-full px-4 py-2 transition font-medium z-20 cursor-pointer animate-pulse"
+      content = (
+        <div
+          className="min-h-screen h-full flex items-center justify-center font-light relative overflow-hidden w-full px-4 pt-24"
+          style={{
+            background: `url("/dark_water_background.png") center center`,
+            animation: "moveBackground 60s linear infinite",
+          }}
         >
-          ← Home
-        </button>
-        <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-6 py-10 lg:px-12 w-full items-center z-10">
-          <GlassEffect className="hidden xl:flex rounded-[32px] p-10 w-full h-full">
-            <motion.section
-              initial={{ opacity: 0, x: -80 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.7 }}
-              className="relative flex h-full flex-col justify-between gap-10"
-            >
-              <div>
-                <div className="inline-flex items-center justify-center rounded-3xl bg-slate-800/80 px-4 py-2 text-xs uppercase tracking-[0.3em] text-slate-300 shadow-sm shadow-slate-950/20">
-                  <span className="text-cyan-300">Build Right Studios</span>
-                </div>
-                <h2 className="mt-10 text-5xl font-extrabold tracking-tight text-white sm:text-6xl">
-                  Dispatch Login
-                </h2>
-                <p className="mt-4 max-w-xl text-slate-400 sm:text-lg">
-                  Fast real-time alerts and direct messages for your team.
-                </p>
-              </div>
-
-              <div className="relative flex min-h-[420px] items-center justify-center rounded-[28px] border border-white/10 bg-white/5 p-8 shadow-inner">
-                <div className="absolute inset-0 rounded-[28px] bg-[radial-gradient(circle_at_center,_rgba(59,130,246,0.14),_transparent_20%),radial-gradient(circle_at_top_left,_rgba(139,92,246,0.16),_transparent_22%)]" />
-                <div className="relative flex h-full w-full items-center justify-center">
-                  <div className="absolute inset-0 rounded-[28px] border border-white/10" />
-                  <div className="absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/90 shadow-[0_0_0_12px_rgba(56,189,248,0.18)]" />
-
-                  <div className="absolute left-[12%] top-[18%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                    Real-time Alerts
-                  </div>
-                  <div className="absolute right-[10%] top-[20%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                    Team Chat
-                  </div>
-                  <div className="absolute left-[10%] bottom-[18%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                    Call Alerts
-                  </div>
-                  <div className="absolute right-[12%] bottom-[22%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                    Broadcasts
-                  </div>
-                  <div className="absolute top-[46%] left-[48%] w-36 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20 bg-black/55 p-4 text-center text-sm font-semibold text-white shadow-xl">
-                    Dispatch Hub
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-3 text-sm text-slate-500">
-                <div className="rounded-3xl border border-white/10 bg-black/40 p-4 text-slate-300">
-                  <p className="font-semibold text-slate-100">All sign in and signup fields use the same design.</p>
-                  <p className="mt-2 text-slate-400">No Google button. Just username, password, and strong Dispatch branding.</p>
-                </div>
-              </div>
-            </motion.section>
-          </GlassEffect>
-
-          <GlassEffect className="rounded-[32px] p-10 w-full h-full">
-            <motion.section
-              initial={{ opacity: 0, x: 80 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.7, delay: 0.1 }}
-              className="relative flex h-full flex-col justify-between"
-            >
-              <div className="mb-8 flex items-center justify-between gap-4">
+          <GlassFilter />
+          <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-6 py-10 lg:px-12 w-full items-center z-10 mt-12">
+            <GlassEffect className="hidden xl:flex rounded-[32px] p-10 w-full h-full">
+              <motion.section
+                initial={{ opacity: 0, x: -80 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.7 }}
+                className="relative flex h-full flex-col justify-between gap-10"
+              >
                 <div>
-                  <p className="text-sm uppercase tracking-[0.25em] text-cyan-400/80">Dispatch login</p>
-                  <h1 className="mt-4 text-3xl font-extrabold text-white">{loginLabel}</h1>
-                  <p className="mt-2 text-slate-300">{loginSubLabel}</p>
+                  <div className="inline-flex items-center justify-center rounded-3xl bg-slate-800/80 px-4 py-2 text-xs uppercase tracking-[0.3em] text-slate-300 shadow-sm shadow-slate-950/20">
+                    <span className="text-cyan-300">Build Right Studios</span>
+                  </div>
+                  <h2 className="mt-10 text-5xl font-extrabold tracking-tight text-white sm:text-6xl">
+                    Dispatch Login
+                  </h2>
+                  <p className="mt-4 max-w-xl text-slate-400 sm:text-lg">
+                    Fast real-time alerts and direct messages for your team.
+                  </p>
                 </div>
-              </div>
 
-              {registrationPending ? (
-                <div className="space-y-6 rounded-[28px] border border-white/10 bg-white/5 p-8 text-center">
-                  <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Verify account</p>
-                  <p className="text-slate-300">Registration succeeded for <span className="font-semibold text-white">{registrationUsername}</span>.</p>
+                <div className="relative flex min-h-[420px] items-center justify-center rounded-[28px] border border-white/10 bg-white/5 p-8 shadow-inner">
+                  <div className="absolute inset-0 rounded-[28px] bg-[radial-gradient(circle_at_center,_rgba(59,130,246,0.14),_transparent_20%),radial-gradient(circle_at_top_left,_rgba(139,92,246,0.16),_transparent_22%)]" />
+                  <div className="relative flex h-full w-full items-center justify-center">
+                    <div className="absolute inset-0 rounded-[28px] border border-white/10" />
+                    <div className="absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/90 shadow-[0_0_0_12px_rgba(56,189,248,0.18)]" />
+
+                    <div className="absolute left-[12%] top-[18%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
+                      Real-time Alerts
+                    </div>
+                    <div className="absolute right-[10%] top-[20%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
+                      Team Chat
+                    </div>
+                    <div className="absolute left-[10%] bottom-[18%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
+                      Call Alerts
+                    </div>
+                    <div className="absolute right-[12%] bottom-[22%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
+                      Broadcasts
+                    </div>
+                    <div className="absolute top-[46%] left-[48%] w-36 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20 bg-black/55 p-4 text-center text-sm font-semibold text-white shadow-xl">
+                      Dispatch Hub
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 text-sm text-slate-500">
+                  <div className="rounded-3xl border border-white/10 bg-black/40 p-4 text-slate-300">
+                    <p className="font-semibold text-slate-100">All sign in and signup fields use the same design.</p>
+                    <p className="mt-2 text-slate-400">No Google button. Just username, password, and strong Dispatch branding.</p>
+                  </div>
+                </div>
+              </motion.section>
+            </GlassEffect>
+
+            <GlassEffect className="rounded-[32px] p-10 w-full h-full">
+              <motion.section
+                initial={{ opacity: 0, x: 80 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.7, delay: 0.1 }}
+                className="relative flex h-full flex-col justify-between"
+              >
+                <div className="mb-8 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm uppercase tracking-[0.25em] text-cyan-400/80">Dispatch login</p>
+                    <h1 className="mt-4 text-3xl font-extrabold text-white">{loginLabel}</h1>
+                    <p className="mt-2 text-slate-300">{loginSubLabel}</p>
+                  </div>
+                </div>
+
+                {registrationPending ? (
+                  <div className="space-y-6 rounded-[28px] border border-white/10 bg-white/5 p-8 text-center">
+                    <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Verify account</p>
+                    <p className="text-slate-300">Registration succeeded for <span className="font-semibold text-white">{registrationUsername}</span>.</p>
+                    <button
+                      onClick={() => {
+                        const authObj = { access_token: registrationToken, token_type: "bearer", username: registrationUsername };
+                        setAuth(authObj);
+                        connectWebSocket(registrationToken, registrationUsername);
+                        setRegistrationPending(false);
+                        setRegistrationToken(null);
+                        setIsRegistering(false);
+                      }}
+                      className="mt-4 inline-flex w-full items-center justify-center rounded-3xl bg-white/20 border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/30 hover:scale-[1.02] active:scale-[0.98]"
+                      style={{ transitionTimingFunction: "cubic-bezier(0.175, 0.885, 0.32, 2.2)" }}
+                    >
+                      Verify & Continue
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleLogin} className="space-y-6">
+                    <div className="space-y-3">
+                      <label className="block text-sm font-medium text-slate-200">Username</label>
+                      <input
+                        type="text"
+                        placeholder="Username"
+                        value={loginData.username}
+                        onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
+                        className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+                      />
+                    </div>
+
+                    {isRegistering && (
+                      <div className="space-y-3">
+                        <label className="block text-sm font-medium text-slate-200">Email (optional)</label>
+                        <input
+                          type="email"
+                          placeholder="you@company.com"
+                          value={loginData.email || ""}
+                          onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
+                          className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+                        />
+                      </div>
+                    )}
+
+                    {isRegistering && (
+                      <div className="space-y-3">
+                        <label className="block text-sm font-medium text-slate-200">Operational Role</label>
+                        <select
+                          value={loginData.role || "Field Responder"}
+                          onChange={(e) => setLoginData({ ...loginData, role: e.target.value })}
+                          className="w-full rounded-3xl border border-white/20 bg-slate-900 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+                        >
+                          <option value="Supervisor">Supervisor</option>
+                          <option value="Radio Operator">Radio Operator</option>
+                          <option value="Field Responder">Field Responder</option>
+                          <option value="Command Staff">Command Staff</option>
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between text-sm text-slate-300">
+                        <label className="font-medium">Password</label>
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          placeholder="Enter your password"
+                          value={loginData.password}
+                          onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
+                          className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 pr-12 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-100"
+                        >
+                          {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isRegistering && (
+                      <div className="space-y-3">
+                        <label className="block text-sm font-medium text-slate-200">Confirm Password</label>
+                        <input
+                          type={showPassword ? "text" : "password"}
+                          placeholder="Confirm password"
+                          value={loginData.confirmPassword || ""}
+                          onChange={(e) => setLoginData({ ...loginData, confirmPassword: e.target.value })}
+                          className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="w-full rounded-3xl bg-white/20 border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/30 hover:scale-[1.02] active:scale-[0.98] outline-none"
+                      style={{ transitionTimingFunction: "cubic-bezier(0.175, 0.885, 0.32, 2.2)" }}
+                    >
+                      {isRegistering ? "Create Account" : "Sign in →"}
+                    </button>
+                  </form>
+                )}
+
+                <div className="mt-6 flex flex-col gap-4 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
                   <button
                     onClick={() => {
-                      const authObj = { access_token: registrationToken, token_type: "bearer", username: registrationUsername };
-                      setAuth(authObj);
-                      connectWebSocket(registrationToken, registrationUsername);
+                      setIsRegistering(!isRegistering);
+                      setLoginData({ username: "", password: "", confirmPassword: "", email: "" });
                       setRegistrationPending(false);
-                      setRegistrationToken(null);
-                      setIsRegistering(false);
                     }}
-                    className="mt-4 inline-flex w-full items-center justify-center rounded-3xl bg-white/20 border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/30 hover:scale-[1.02] active:scale-[0.98]"
-                    style={{ transitionTimingFunction: "cubic-bezier(0.175, 0.885, 0.32, 2.2)" }}
+                    className="font-medium text-cyan-300 hover:text-cyan-200"
                   >
-                    Verify & Continue
+                    {isRegistering ? "Already have an account? Login" : "Don't have an account? Create one"}
                   </button>
+                  {!isRegistering && <span className="text-slate-400">Forgot password?</span>}
                 </div>
-              ) : (
-                <form onSubmit={handleLogin} className="space-y-6">
-                  <div className="space-y-3">
-                    <label className="block text-sm font-medium text-slate-200">Username</label>
-                    <input
-                      type="text"
-                      placeholder="Username"
-                      value={loginData.username}
-                      onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
-                      className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                    />
-                  </div>
-
-                  {isRegistering && (
-                    <div className="space-y-3">
-                      <label className="block text-sm font-medium text-slate-200">Email (optional)</label>
-                      <input
-                        type="email"
-                        placeholder="you@company.com"
-                        value={loginData.email || ""}
-                        onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
-                        className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                      />
-                    </div>
-                  )}
-
-                  {isRegistering && (
-                    <div className="space-y-3">
-                      <label className="block text-sm font-medium text-slate-200">Operational Role</label>
-                      <select
-                        value={loginData.role || "Field Responder"}
-                        onChange={(e) => setLoginData({ ...loginData, role: e.target.value })}
-                        className="w-full rounded-3xl border border-white/20 bg-slate-900 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                      >
-                        <option value="Supervisor">Supervisor</option>
-                        <option value="Radio Operator">Radio Operator</option>
-                        <option value="Field Responder">Field Responder</option>
-                        <option value="Command Staff">Command Staff</option>
-                      </select>
-                    </div>
-                  )}
-
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between text-sm text-slate-300">
-                      <label className="font-medium">Password</label>
-                    </div>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Enter your password"
-                        value={loginData.password}
-                        onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                        className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 pr-12 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-100"
-                      >
-                        {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {isRegistering && (
-                    <div className="space-y-3">
-                      <label className="block text-sm font-medium text-slate-200">Confirm Password</label>
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Confirm password"
-                        value={loginData.confirmPassword || ""}
-                        onChange={(e) => setLoginData({ ...loginData, confirmPassword: e.target.value })}
-                        className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                      />
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="w-full rounded-3xl bg-white/20 border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/30 hover:scale-[1.02] active:scale-[0.98] outline-none"
-                    style={{ transitionTimingFunction: "cubic-bezier(0.175, 0.885, 0.32, 2.2)" }}
-                  >
-                    {isRegistering ? "Create Account" : "Sign in →"}
-                  </button>
-                </form>
-              )}
-
-              <div className="mt-6 flex flex-col gap-4 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
-                <button
-                  onClick={() => {
-                    setIsRegistering(!isRegistering);
-                    setLoginData({ username: "", password: "", confirmPassword: "", email: "" });
-                    setRegistrationPending(false);
-                  }}
-                  className="font-medium text-cyan-300 hover:text-cyan-200"
-                >
-                  {isRegistering ? "Already have an account? Login" : "Don't have an account? Create one"}
-                </button>
-                {!isRegistering && <span className="text-slate-400">Forgot password?</span>}
-              </div>
-            </motion.section>
-          </GlassEffect>
+              </motion.section>
+            </GlassEffect>
+          </div>
         </div>
+      );
+    }
+
+    return (
+      <div className="relative min-h-screen w-full bg-slate-950">
+        <NavBar items={navItems} activeTab={view} onTabChange={setView} />
+        {content}
       </div>
     );
   }
