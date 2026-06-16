@@ -906,7 +906,7 @@ export default function PagerApp() {
           ← Home
         </button>
         <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-6 py-10 lg:px-12 w-full items-center z-10">
-          <GlassEffect className="rounded-[32px] p-10 w-full h-full">
+          <GlassEffect className="hidden xl:flex rounded-[32px] p-10 w-full h-full">
             <motion.section
               initial={{ opacity: 0, x: -80 }}
               animate={{ opacity: 1, x: 0 }}
@@ -1169,7 +1169,7 @@ export default function PagerApp() {
         </header>
 
         <main className="grid grid-cols-1 xl:grid-cols-[280px_1fr] gap-6">
-          <aside className="space-y-6">
+          <aside className="space-y-6 order-2 xl:order-1">
             <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-xl font-semibold">Online Users</h2>
@@ -1225,7 +1225,7 @@ export default function PagerApp() {
             </section>
           </aside>
 
-          <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950/20 backdrop-blur-md p-6">
+          <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950/20 backdrop-blur-md p-6 order-1 xl:order-2">
             <ShaderBackground />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(56,189,248,0.12),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(168,85,247,0.1),transparent_40%)]" />
             <div className="relative flex items-center justify-between mb-6">
