@@ -404,7 +404,7 @@ function PixelHero({
 
       {/* Top Container: Tahoe Glass Header */}
       <div className="flex flex-col items-center justify-center text-center order-1 md:order-1 mt-16 sm:mt-0 pointer-events-none w-full">
-        <h1 className="tahoe-glass-text flex flex-row items-center justify-center gap-1.5 sm:gap-4 lg:gap-6 px-1 w-full flex-wrap text-[2.8rem] xs:text-[3.2rem] sm:text-6xl md:text-8xl lg:text-9xl leading-none">
+        <h1 className="tahoe-glass-text flex flex-row items-center justify-center gap-1.5 sm:gap-4 lg:gap-6 px-1 w-full flex-wrap text-[2.8rem] xs:text-[3.2rem] sm:text-6xl md:text-8xl lg:text-9xl leading-tight pb-6 pt-2">
           <span className="font-serif italic font-medium">{word1}</span>
           <span className="font-sans font-extrabold tracking-tighter">{word2}</span>
         </h1>
@@ -863,8 +863,8 @@ export default function PagerApp() {
     if (view === "home") {
       content = (
         <PixelHero
-          word1="Build Right"
-          word2="Studios."
+          word1="Build Right Studios"
+          word2="- Pager"
           description="Interfaces with refined motion. Real-time dispatcher page system and team emergency alerts."
           primaryCta="Go to Login"
           primaryCtaMobile="Login"
