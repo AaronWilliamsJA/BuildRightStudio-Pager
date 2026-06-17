@@ -253,7 +253,7 @@ function PixelHero({
       </div>
 
       {/* Top Container: Tahoe Glass Header */}
-      <div className="flex flex-col items-center justify-center text-center order-1 md:order-1 mt-16 sm:mt-0 pointer-events-none w-full">
+      <div className="flex flex-col items-center justify-center text-center order-1 md:order-1 mt-20 sm:mt-28 pointer-events-none w-full">
         <h1 className="tahoe-glass-text flex flex-row items-center justify-center gap-1.5 sm:gap-4 lg:gap-6 px-1 w-full flex-wrap text-[2.8rem] xs:text-[3.2rem] sm:text-6xl md:text-8xl lg:text-9xl leading-tight pb-6 pt-2">
           <span className="font-serif italic font-medium">{word1}</span>
           <span className="font-sans font-extrabold tracking-tighter">{word2}</span>
@@ -898,7 +898,7 @@ export default function PagerApp() {
 
       content = (
         <div
-          className="min-h-screen flex items-center justify-center font-light relative w-full px-4 py-12 md:py-24"
+          className="min-h-screen flex items-center justify-center font-light relative w-full px-4 pt-24 pb-12 md:pt-32 md:pb-24"
           style={{ background: "radial-gradient(ellipse at top left, rgba(56,189,248,0.06) 0%, transparent 45%), radial-gradient(ellipse at bottom right, rgba(99,102,241,0.08) 0%, transparent 50%), #020617" }}
         >
           <div className="mx-auto grid max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-4 py-8 lg:px-8 w-full items-center z-10">
