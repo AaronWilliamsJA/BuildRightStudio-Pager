@@ -150,7 +150,7 @@ async def register(user: User, background_tasks: BackgroundTasks):
         try:
             if user_email and not user_email.endswith(".local"):
                 response = resend.Emails.send({
-                    "from": "onboarding@resend.dev",
+                    "from": "Build Right Studios <welcome@daddymommyfinger.xyz>",
                     "to": user_email,
                     "subject": "Welcome to Build Right Studios Pager",
                     "html": get_welcome_email_html(username)
