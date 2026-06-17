@@ -1,131 +1,185 @@
+from html import escape
+
+
 def get_welcome_email_html(username: str) -> str:
+    safe_username = escape(username or "there")
+
     return f"""
     <!DOCTYPE html>
-    <html>
+    <html lang="en">
     <head>
     <meta charset="UTF-8">
-    <title>Welcome to Build Right Studios Pager.</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to Build Right Studios Pager</title>
     <style>
         body {{
             margin: 0;
             padding: 0;
-            background-color: #2b2b2b;
-            font-family: 'Courier New', Courier, monospace;
-            color: #333333;
+            background-color: #f3f6f4;
+            font-family: Arial, Helvetica, sans-serif;
+            color: #24312b;
             -webkit-font-smoothing: antialiased;
         }}
         .wrapper {{
             width: 100%;
-            background-color: #2b2b2b;
-            padding: 40px 10px;
+            background-color: #f3f6f4;
+            padding: 32px 12px;
         }}
         .card {{
             max-width: 600px;
             margin: 0 auto;
             background-color: #ffffff;
-            border-radius: 8px;
+            border-radius: 10px;
             overflow: hidden;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border: 1px solid #dfe7e2;
+            box-shadow: 0 12px 30px rgba(27, 75, 54, 0.08);
+        }}
+        .header {{
+            background-color: #163d2e;
+            padding: 28px 32px;
+            color: #ffffff;
+        }}
+        .brand {{
+            margin: 0;
+            font-size: 14px;
+            line-height: 1.3;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }}
+        .headline {{
+            margin: 12px 0 0 0;
+            font-size: 26px;
+            line-height: 1.25;
+            font-weight: 700;
         }}
         .content {{
-            padding: 40px 30px;
-        }}
-        h1 {{
-            color: #1b4b36;
-            font-size: 20px;
-            text-align: center;
-            margin-top: 0;
-            margin-bottom: 30px;
+            padding: 34px 32px 30px 32px;
         }}
         p {{
             font-size: 15px;
             line-height: 1.6;
-            margin-bottom: 20px;
+            margin: 0 0 18px 0;
+        }}
+        .lead {{
+            font-size: 16px;
+            color: #1f2d26;
         }}
         .button-container {{
-            text-align: center;
-            margin: 40px 0;
+            margin: 30px 0 32px 0;
         }}
         .button {{
-            background-color: #5bff5b;
-            color: #000000;
+            background-color: #1b6f4a;
+            color: #ffffff;
             text-decoration: none;
-            padding: 15px 30px;
-            font-weight: bold;
-            font-size: 16px;
-            border-radius: 4px;
+            padding: 14px 24px;
+            font-weight: 700;
+            font-size: 15px;
+            border-radius: 6px;
             display: inline-block;
-            box-shadow: 0 4px 6px rgba(91, 255, 91, 0.3);
+        }}
+        .section-title {{
+            color: #163d2e;
+            font-size: 14px;
+            font-weight: 700;
+            margin: 0 0 12px 0;
             text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }}
+        .feature-list {{
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }}
+        .feature-list li {{
+            margin: 0 0 12px 0;
+            padding: 14px 16px;
+            background-color: #f7faf8;
+            border: 1px solid #e3ece7;
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.5;
+        }}
+        .feature-list strong {{
+            color: #163d2e;
         }}
         .footer {{
-            margin-top: 40px;
-            padding-top: 20px;
-            border-top: 1px dashed #cccccc;
-        }}
-        .signature-text {{
-            display: inline-block;
-            vertical-align: middle;
+            margin-top: 30px;
+            padding-top: 22px;
+            border-top: 1px solid #e4eae6;
         }}
         .signature-name {{
-            font-weight: bold;
-            font-size: 16px;
+            font-weight: 700;
+            font-size: 15px;
             margin: 0;
-            color: #1b4b36;
+            color: #163d2e;
         }}
         .signature-title {{
             font-size: 13px;
-            margin: 5px 0 0 0;
-            color: #666666;
+            margin: 4px 0 0 0;
+            color: #65736b;
         }}
         .outer-footer {{
             text-align: center;
-            padding: 20px;
-            color: #888888;
+            padding: 18px 20px 0 20px;
+            color: #6d7972;
             font-size: 12px;
         }}
         .outer-footer a {{
-            color: #5bff5b;
+            color: #1b6f4a;
             text-decoration: none;
-            margin: 0 5px;
+        }}
+        @media only screen and (max-width: 480px) {{
+            .header,
+            .content {{
+                padding-left: 22px;
+                padding-right: 22px;
+            }}
+            .headline {{
+                font-size: 22px;
+            }}
+            .button {{
+                display: block;
+                text-align: center;
+            }}
         }}
     </style>
     </head>
     <body>
         <div class="wrapper">
             <div class="card">
+                <div class="header">
+                    <p class="brand">Build Right Studios Pager</p>
+                    <h1 class="headline">Your pager workspace is ready</h1>
+                </div>
                 <div class="content">
-                    <h1>Welcome to Build Right Studios Pager</h1>
-                    
-                    <p>Hello {username}, welcome aboard! We are excited to have you join our operations.</p>
-                    
-                    <p>Build Right Studios Pager is your central hub for real-time dispatch, instant alerts, and secure direct communications across all network stations.</p>
-                    
-                    <p>Prepare for deployment.</p>
+                    <p class="lead">Hello {safe_username},</p>
+
+                    <p>Welcome to Build Right Studios Pager. Your account has been created, and you can now access the workspace for real-time dispatch, urgent alerts, and direct team communication.</p>
+
+                    <p>Use the button below to open Pager and get started.</p>
                     
                     <div class="button-container">
-                        <a href="https://pager-app-package.vercel.app/" class="button">OPEN PAGER</a>
+                        <a href="https://pager-app-package.vercel.app/" class="button">Open Pager</a>
                     </div>
                     
-                    <p>Core systems online:</p>
-                    <ul style="padding-left: 20px;">
-                        <li style="margin-bottom: 10px;"><strong>Global Comms</strong> - See how AI agents classify radio chatter automatically.</li>
-                        <li style="margin-bottom: 10px;"><strong>Direct Messaging</strong> - Instant secure comms between units.</li>
-                        <li style="margin-bottom: 10px;"><strong>Emergency Alerts</strong> - Instant dispatch signals across the network.</li>
+                    <p class="section-title">What you can do</p>
+                    <ul class="feature-list">
+                        <li><strong>Monitor global communications</strong><br>Review activity and stay aligned with incoming operational updates.</li>
+                        <li><strong>Message team members directly</strong><br>Coordinate quickly through focused, secure conversations.</li>
+                        <li><strong>Receive emergency alerts</strong><br>Stay informed when priority signals require immediate attention.</li>
                     </ul>
                     
                     <div class="footer">
-                        <div class="signature-text">
-                            <p class="signature-name">Dispatch Command</p>
-                            <p class="signature-title">Build Right Studios Pager</p>
-                        </div>
+                        <p class="signature-name">Build Right Studios Pager Team</p>
+                        <p class="signature-title">Operational communications and alerting</p>
                     </div>
                 </div>
             </div>
             
             <div class="outer-footer">
-                <p>&#10093;&#10093;</p>
-                <p>Don't want to receive updates? <a href="#">Review your email preferences</a>.</p>
+                <p>You received this email because an account was created for Build Right Studios Pager.</p>
+                <p><a href="https://pager-app-package.vercel.app/">Open Pager</a></p>
             </div>
         </div>
     </body>
