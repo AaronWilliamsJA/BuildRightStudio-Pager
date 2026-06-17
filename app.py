@@ -10,9 +10,7 @@ import uvicorn
 import os
 import psycopg
 from psycopg.rows import dict_row
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+import resend
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import BackgroundTasks
@@ -33,11 +31,8 @@ app.add_middleware(
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-prod")
 ALGORITHM = "HS256"
 
-# Setup Gmail SMTP
-SMTP_SERVER = "smtp.gmail.com"
-SMTP_PORT = 587
-SMTP_USERNAME = os.getenv("SMTP_USERNAME", "buildrightstudio@gmail.com")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+# Setup Resend
+resend.api_key = os.getenv("RESEND_API_KEY", "re_JtUBNiLZ_EvzkfATjWFS28R9jDQaQtSSz")
 
 # Setup Database and Argon2
 ph = PasswordHasher()
@@ -151,67 +146,20 @@ async def register(user: User, background_tasks: BackgroundTasks):
     
     # Send welcome email asynchronously
     def send_welcome_email(user_email, username):
-        import socket
         print(f"Background task send_welcome_email started for user: {username}, email: {user_email}", flush=True)
-        if not SMTP_PASSWORD:
-            print("Skipping welcome email: SMTP_PASSWORD environment variable is not set.", flush=True)
-            return
-            
-        # Temporarily force socket to use IPv4 only to prevent Render IPv6 "Network is unreachable" errors
-        original_getaddrinfo = socket.getaddrinfo
-        def forced_ipv4_getaddrinfo(*args, **kwargs):
-            # args[0] is host. Force family to AF_INET (IPv4)
-            family = socket.AF_INET
-            if 'family' in kwargs:
-                kwargs['family'] = socket.AF_INET
-            args_list = list(args)
-            if len(args_list) > 2:
-                args_list[2] = socket.AF_INET
-            return original_getaddrinfo(*args_list, **kwargs)
-            
-        socket.getaddrinfo = forced_ipv4_getaddrinfo
-        
         try:
             if user_email and not user_email.endswith(".local"):
-                # Create MIME message
-                msg = MIMEMultipart("alternative")
-                msg["Subject"] = "Welcome to Build Right Studios Pager"
-                msg["From"] = f"Build Right Studios <{SMTP_USERNAME}>"
-                msg["To"] = user_email
-                
-                html_content = get_welcome_email_html(username)
-                msg.attach(MIMEText(html_content, "html"))
-                
-                # Strip spaces from password in case user copied "xxxx xxxx xxxx xxxx"
-                clean_password = SMTP_PASSWORD.replace(" ", "")
-                
-                # Attempt port 465 (SSL) first, as cloud hosts like Render often block port 587
-                try:
-                    print("Attempting to send email via Gmail SMTP_SSL (port 465) [IPv4 forced]...", flush=True)
-                    server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10)
-                    server.login(SMTP_USERNAME, clean_password)
-                    server.sendmail(SMTP_USERNAME, user_email, msg.as_string())
-                    server.quit()
-                    print(f"Gmail SMTP (SSL) email sent successfully to {user_email}", flush=True)
-                    return
-                except Exception as ssl_err:
-                    print(f"SMTP SSL (port 465) failed: {ssl_err}. Falling back to SMTP TLS (port 587)...", flush=True)
-                
-                # Fallback to port 587 (TLS)
-                print("Attempting to send email via Gmail SMTP (port 587) [IPv4 forced]...", flush=True)
-                server = smtplib.SMTP("smtp.gmail.com", 587, timeout=10)
-                server.starttls()
-                server.login(SMTP_USERNAME, clean_password)
-                server.sendmail(SMTP_USERNAME, user_email, msg.as_string())
-                server.quit()
-                print(f"Gmail SMTP (TLS) email sent successfully to {user_email}", flush=True)
+                response = resend.Emails.send({
+                    "from": "onboarding@resend.dev",
+                    "to": user_email,
+                    "subject": "Welcome to Build Right Studios Pager",
+                    "html": get_welcome_email_html(username)
+                })
+                print(f"Resend email dispatched successfully: {response}", flush=True)
             else:
                 print(f"Skipping welcome email: no valid email address provided for {username}", flush=True)
         except Exception as e:
-            print(f"Failed to send email to {user_email} via Gmail SMTP: {e}", flush=True)
-        finally:
-            # Restore original DNS resolver function
-            socket.getaddrinfo = original_getaddrinfo
+            print(f"Failed to send email to {user_email} via Resend: {e}", flush=True)
             
     background_tasks.add_task(send_welcome_email, email, user.username)
     
