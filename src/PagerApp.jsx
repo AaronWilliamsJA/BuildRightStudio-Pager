@@ -341,7 +341,7 @@ export function NavBar({ items, activeTab, onTabChange, className }) {
   return (
     <div
       className={cn(
-        "fixed bottom-6 sm:bottom-auto sm:top-6 left-1/2 -translate-x-1/2 z-50 pt-0 sm:pt-0 pointer-events-auto",
+        "fixed top-6 left-1/2 -translate-x-1/2 z-50 pointer-events-auto",
         className,
       )}
     >
