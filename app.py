@@ -151,8 +151,9 @@ async def register(user: User, background_tasks: BackgroundTasks):
     
     # Send welcome email asynchronously
     def send_welcome_email(user_email, username):
+        print(f"Background task send_welcome_email started for user: {username}, email: {user_email}", flush=True)
         if not SMTP_PASSWORD:
-            print("Skipping welcome email: SMTP_PASSWORD environment variable is not set.")
+            print("Skipping welcome email: SMTP_PASSWORD environment variable is not set.", flush=True)
             return
         try:
             if user_email and not user_email.endswith(".local"):
@@ -170,15 +171,15 @@ async def register(user: User, background_tasks: BackgroundTasks):
                 
                 # Attempt port 465 (SSL) first, as cloud hosts like Render often block port 587
                 try:
-                    print("Attempting to send email via Gmail SMTP_SSL (port 465)...")
+                    print("Attempting to send email via Gmail SMTP_SSL (port 465)...", flush=True)
                     server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10)
                     server.login(SMTP_USERNAME, clean_password)
                     server.sendmail(SMTP_USERNAME, user_email, msg.as_string())
                     server.quit()
-                    print(f"Gmail SMTP (SSL) email sent successfully to {user_email}")
+                    print(f"Gmail SMTP (SSL) email sent successfully to {user_email}", flush=True)
                     return
                 except Exception as ssl_err:
-                    print(f"SMTP SSL (port 465) failed: {ssl_err}. Falling back to SMTP TLS (port 587)...")
+                    print(f"SMTP SSL (port 465) failed: {ssl_err}. Falling back to SMTP TLS (port 587)...", flush=True)
                 
                 # Fallback to port 587 (TLS)
                 server = smtplib.SMTP("smtp.gmail.com", 587, timeout=10)
@@ -186,11 +187,11 @@ async def register(user: User, background_tasks: BackgroundTasks):
                 server.login(SMTP_USERNAME, clean_password)
                 server.sendmail(SMTP_USERNAME, user_email, msg.as_string())
                 server.quit()
-                print(f"Gmail SMTP (TLS) email sent successfully to {user_email}")
+                print(f"Gmail SMTP (TLS) email sent successfully to {user_email}", flush=True)
             else:
-                print(f"Skipping welcome email: no valid email address provided for {username}")
+                print(f"Skipping welcome email: no valid email address provided for {username}", flush=True)
         except Exception as e:
-            print(f"Failed to send email to {user_email} via Gmail SMTP: {e}")
+            print(f"Failed to send email to {user_email} via Gmail SMTP: {e}", flush=True)
             
     background_tasks.add_task(send_welcome_email, email, user.username)
     
