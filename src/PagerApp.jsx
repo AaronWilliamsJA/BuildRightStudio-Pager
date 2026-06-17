@@ -400,9 +400,10 @@ const STATUS_COLORS = {
 
 
 
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || "https://dispatch-cjus.onrender.com";
+const WS_URL = process.env.REACT_APP_WS_URL || (BACKEND_URL.startsWith("https") ? BACKEND_URL.replace("https://", "wss://") + "/ws" : BACKEND_URL.replace("http://", "ws://") + "/ws");
+
 export default function PagerApp() {
-  const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || "https://dispatch-cjus.onrender.com";
-  const WS_URL = process.env.REACT_APP_WS_URL || (BACKEND_URL.startsWith("https") ? BACKEND_URL.replace("https://", "wss://") + "/ws" : BACKEND_URL.replace("http://", "ws://") + "/ws");
 
   const [auth, setAuth] = useState(null);
   const [messages, setMessages] = useState([]);
