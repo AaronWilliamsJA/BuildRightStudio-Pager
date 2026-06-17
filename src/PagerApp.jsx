@@ -472,9 +472,20 @@ export default function PagerApp() {
     e.preventDefault();
     const endpoint = isRegistering ? "/register" : "/login";
 
-    if (isRegistering && loginData.password !== loginData.confirmPassword) {
-      alert("Passwords do not match");
-      return;
+    if (isRegistering) {
+      if (!loginData.email) {
+        alert("Email is required for registration.");
+        return;
+      }
+      if (loginData.password !== loginData.confirmPassword) {
+        alert("Passwords do not match");
+        return;
+      }
+      const score = 0 + (loginData.password.length >= 8 ? 1 : 0) + (/[A-Z]/.test(loginData.password) ? 1 : 0) + (/\d/.test(loginData.password) ? 1 : 0) + (/[!@#$%^&*(),.?":{}|<>]/.test(loginData.password) ? 1 : 0);
+      if (score < 4) {
+        alert("Password is too weak. Must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character.");
+        return;
+      }
     }
 
     try {
@@ -1024,7 +1035,7 @@ export default function PagerApp() {
                         <>
                           <BoxReveal boxColor="#1e293b" duration={0.3}>
                             <label className="text-sm font-medium text-slate-200 leading-none">
-                              Email <span className="text-slate-500 text-xs">(optional)</span>
+                              Email <span className="text-red-500">*</span>
                             </label>
                           </BoxReveal>
                           <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
@@ -1102,6 +1113,24 @@ export default function PagerApp() {
                             {showPassword ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
                           </button>
                         </div>
+                        {isRegistering && (() => {
+                          const pwd = loginData.password || "";
+                          const score = 0 + (pwd.length >= 8 ? 1 : 0) + (/[A-Z]/.test(pwd) ? 1 : 0) + (/\d/.test(pwd) ? 1 : 0) + (/[!@#$%^&*(),.?":{}|<>]/.test(pwd) ? 1 : 0);
+                          const labels = ["Very Weak", "Weak", "Fair", "Good", "Strong"];
+                          const colors = ["bg-red-500", "bg-red-400", "bg-orange-400", "bg-yellow-400", "bg-green-500"];
+                          const percentage = Math.max(10, (score / 4) * 100);
+                          return (
+                            <div className="mt-2 w-full">
+                              <div className="h-1 w-full bg-zinc-800 rounded-full overflow-hidden">
+                                <div 
+                                  className={`h-full transition-all duration-300 ease-out ${colors[score]}`}
+                                  style={{ width: `${percentage}%` }}
+                                />
+                              </div>
+                              <p className="text-xs mt-1 text-slate-400 text-right">{labels[score]}</p>
+                            </div>
+                          );
+                        })()}
                       </BoxReveal>
 
                       {/* Confirm Password (Register only) */}

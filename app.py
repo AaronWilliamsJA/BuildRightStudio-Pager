@@ -19,6 +19,7 @@ from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 import uuid
 import urllib.request
+import re
 
 app = FastAPI()
 
@@ -103,7 +104,7 @@ active_statuses: Dict[str, str] = {}  # {username: status}
 class User(BaseModel):
     username: str
     password: str
-    email: str = None
+    email: str
     role: str = "Field Responder"
     admin_code: str = None
 
@@ -153,9 +154,16 @@ async def register(user: User, background_tasks: BackgroundTasks):
             cursor.close()
             conn.close()
             raise HTTPException(status_code=403, detail="Invalid Admin Passcode")
+            
+    # Password Strength Validation
+    pwd = user.password
+    if len(pwd) < 8 or not re.search(r"[A-Z]", pwd) or not re.search(r"\d", pwd) or not re.search(r"[!@#$%^&*(),.?\":{}|<>]", pwd):
+        cursor.close()
+        conn.close()
+        raise HTTPException(status_code=400, detail="Password is too weak. Must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character.")
     
     password_hash = ph.hash(user.password)
-    email = user.email if user.email else f"{user.username}@pager.local"
+    email = user.email
     
     cursor.execute(
         "INSERT INTO users (username, password_hash, email, role) VALUES (%s, %s, %s, %s)",
