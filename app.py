@@ -179,7 +179,7 @@ class GoogleLoginRequest(BaseModel):
     token: str
 
 @app.post("/auth/google", response_model=Token)
-async def google_login(req: GoogleLoginRequest):
+async def google_login(req: GoogleLoginRequest, background_tasks: BackgroundTasks):
     try:
         req_auth = urllib.request.Request("https://www.googleapis.com/oauth2/v3/userinfo")
         req_auth.add_header("Authorization", f"Bearer {req.token}")
@@ -215,6 +215,23 @@ async def google_login(req: GoogleLoginRequest):
         )
         user = cursor.fetchone()
         conn.commit()
+        
+        # Send welcome email asynchronously
+        def send_welcome_email_google(user_email, username):
+            print(f"Background task send_welcome_email started for Google user: {username}, email: {user_email}", flush=True)
+            try:
+                if user_email and not user_email.endswith(".local"):
+                    response = resend.Emails.send({
+                        "from": "Build Right Studios <welcome@daddymommyfinger.xyz>",
+                        "to": user_email,
+                        "subject": "Welcome to Build Right Studios Pager",
+                        "html": get_welcome_email_html(username)
+                    })
+                    print(f"Resend email dispatched successfully: {response}", flush=True)
+            except Exception as e:
+                print(f"Failed to send email to {user_email} via Resend: {e}", flush=True)
+                
+        background_tasks.add_task(send_welcome_email_google, email, name)
         
     cursor.close()
     conn.close()
