@@ -10,7 +10,9 @@ import uvicorn
 import os
 import psycopg
 from psycopg.rows import dict_row
-import resend
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import BackgroundTasks
@@ -31,8 +33,11 @@ app.add_middleware(
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-change-in-prod")
 ALGORITHM = "HS256"
 
-# Setup Resend
-resend.api_key = os.getenv("RESEND_API_KEY", "re_JtUBNiLZ_EvzkfATjWFS28R9jDQaQtSSz")
+# Setup Gmail SMTP
+SMTP_SERVER = "smtp.gmail.com"
+SMTP_PORT = 587
+SMTP_USERNAME = os.getenv("SMTP_USERNAME", "buildrightstudio@gmail.com")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 
 # Setup Database and Argon2
 ph = PasswordHasher()
@@ -146,19 +151,31 @@ async def register(user: User, background_tasks: BackgroundTasks):
     
     # Send welcome email asynchronously
     def send_welcome_email(user_email, username):
+        if not SMTP_PASSWORD:
+            print("Skipping welcome email: SMTP_PASSWORD environment variable is not set.")
+            return
         try:
             if user_email and not user_email.endswith(".local"):
-                response = resend.Emails.send({
-                    "from": "onboarding@resend.dev",
-                    "to": user_email,
-                    "subject": "Welcome to Build Right Studios Pager",
-                    "html": get_welcome_email_html(username)
-                })
-                print(f"Resend email dispatched successfully: {response}")
+                # Create MIME message
+                msg = MIMEMultipart("alternative")
+                msg["Subject"] = "Welcome to Build Right Studios Pager"
+                msg["From"] = f"Build Right Studios <{SMTP_USERNAME}>"
+                msg["To"] = user_email
+                
+                html_content = get_welcome_email_html(username)
+                msg.attach(MIMEText(html_content, "html"))
+                
+                # Send email
+                server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT)
+                server.starttls()
+                server.login(SMTP_USERNAME, SMTP_PASSWORD)
+                server.sendmail(SMTP_USERNAME, user_email, msg.as_string())
+                server.quit()
+                print(f"Gmail SMTP email sent successfully to {user_email}")
             else:
                 print(f"Skipping welcome email: no valid email address provided for {username}")
         except Exception as e:
-            print(f"Failed to send email to {user_email}: {e}")
+            print(f"Failed to send email to {user_email} via Gmail SMTP: {e}")
             
     background_tasks.add_task(send_welcome_email, email, user.username)
     
