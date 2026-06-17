@@ -7,3 +7,4 @@ websockets==12.0
 argon2-cffi==23.1.0
 resend==0.7.0
 psycopg[binary]
+google-auth
