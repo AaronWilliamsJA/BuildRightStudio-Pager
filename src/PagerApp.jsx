@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useGoogleLogin } from '@react-oauth/google';
 import { motion } from "framer-motion";
 import { Bell, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, Shield } from "lucide-react";
 import { cn } from "./lib/utils";
@@ -400,8 +401,8 @@ const STATUS_COLORS = {
 
 
 export default function PagerApp() {
-  const BACKEND_URL = "https://dispatch-cjus.onrender.com";
-  const WS_URL = "wss://dispatch-cjus.onrender.com/ws";
+  const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || "https://dispatch-cjus.onrender.com";
+  const WS_URL = process.env.REACT_APP_WS_URL || (BACKEND_URL.startsWith("https") ? BACKEND_URL.replace("https://", "wss://") + "/ws" : BACKEND_URL.replace("http://", "ws://") + "/ws");
 
   const [auth, setAuth] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -425,6 +426,27 @@ export default function PagerApp() {
   const [typingUsers, setTypingUsers] = useState({});
   const [isTypingSent, setIsTypingSent] = useState(false);
   const typingTimeoutRef = useRef(null);
+
+  const loginWithGoogle = useGoogleLogin({
+    onSuccess: async (tokenResponse) => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/auth/google`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: tokenResponse.access_token }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setAuth(data);
+          connectWebSocket(data.access_token, data.username);
+        } else {
+          addToast("error", "Google Login Failed", data.detail || "Authentication error");
+        }
+      } catch (e) {
+        addToast("error", "Network Error", "Could not reach server");
+      }
+    },
+  });
 
   const addToast = (type, title, description, iconName = "RiAlertFill", duration = 5000) => {
     const id = Date.now() + Math.random().toString();
@@ -953,7 +975,7 @@ export default function PagerApp() {
                           <button
                             className="relative group/btn bg-transparent w-full rounded-md border border-white/20 h-10 font-medium outline-none hover:cursor-pointer text-white text-sm"
                             type="button"
-                            onClick={() => console.log("Google login \u2013 coming soon")}
+                            onClick={() => loginWithGoogle()}
                           >
                             <span className="flex items-center justify-center w-full h-full gap-3">
                               <img

@@ -15,6 +15,9 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import BackgroundTasks
 from email_templates import get_welcome_email_html
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
+import uuid
 
 app = FastAPI()
 
@@ -170,6 +173,56 @@ async def register(user: User, background_tasks: BackgroundTasks):
         "username": user.username,
         "role": user.role
     }
+
+class GoogleLoginRequest(BaseModel):
+    token: str
+
+@app.post("/auth/google", response_model=Token)
+async def google_login(req: GoogleLoginRequest):
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            req.token, 
+            google_requests.Request(), 
+            "949986432538-jmrfuigt2s71tn430qpdes4pm9529opf.apps.googleusercontent.com" # Client ID from Google Cloud
+        )
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=f"Invalid Google token: {str(e)}")
+        
+    email = idinfo.get('email')
+    if not email:
+        raise HTTPException(status_code=400, detail="Google token does not contain email")
+        
+    name = idinfo.get('name', email.split('@')[0])
+    
+    conn = get_db()
+    cursor = conn.cursor()
+    
+    # 1. Check if user exists by email
+    cursor.execute("SELECT * FROM users WHERE email = %s", (email,))
+    user = cursor.fetchone()
+    
+    if not user:
+        # 2. Check if username exists (resolve clashes)
+        cursor.execute("SELECT * FROM users WHERE username = %s", (name,))
+        if cursor.fetchone():
+            name = f"{name}_{str(uuid.uuid4())[:6]}"
+            
+        # 3. Create new user with dummy password hash
+        dummy_hash = ph.hash(f"google_oauth_dummy_{uuid.uuid4()}")
+        cursor.execute(
+            "INSERT INTO users (username, password_hash, email, role) VALUES (%s, %s, %s, %s) RETURNING *",
+            (name, dummy_hash, email, "Field Responder")
+        )
+        user = cursor.fetchone()
+        conn.commit()
+        
+    cursor.close()
+    conn.close()
+    
+    username = user["username"]
+    role = user["role"]
+    access_token = create_token(username)
+    return Token(access_token=access_token, token_type="bearer", username=username, role=role)
 
 @app.post("/login", response_model=Token)
 async def login(user: User):
