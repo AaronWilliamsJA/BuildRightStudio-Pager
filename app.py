@@ -63,6 +63,20 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    
+    # Add new columns for email verification if they don't exist
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT FALSE")
+        conn.commit()
+    except Exception as e:
+        conn.rollback() # ignore if exists
+
+    try:
+        cursor.execute("ALTER TABLE users ADD COLUMN verification_token TEXT")
+        conn.commit()
+    except Exception as e:
+        conn.rollback()
+        
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS messages (
             id SERIAL PRIMARY KEY,
@@ -164,25 +178,37 @@ async def register(user: User, background_tasks: BackgroundTasks):
     
     password_hash = ph.hash(user.password)
     email = user.email
+    verification_token = str(uuid.uuid4())
     
     cursor.execute(
-        "INSERT INTO users (username, password_hash, email, role) VALUES (%s, %s, %s, %s)",
-        (user.username, password_hash, email, user.role)
+        "INSERT INTO users (username, password_hash, email, role, is_verified, verification_token) VALUES (%s, %s, %s, %s, FALSE, %s)",
+        (user.username, password_hash, email, user.role, verification_token)
     )
     conn.commit()
     cursor.close()
     conn.close()
     
     # Send welcome email asynchronously
-    def send_welcome_email(user_email, username):
-        print(f"Background task send_welcome_email started for user: {username}, email: {user_email}", flush=True)
+    def send_verification_email(user_email, username, v_token):
+        print(f"Background task send_verification_email started for user: {username}, email: {user_email}", flush=True)
         try:
             if user_email and not user_email.endswith(".local"):
+                verify_link = f"https://dispatch-cjus.onrender.com/verify?token={v_token}"
+                html_content = f"""
+                <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+                    <h2>Welcome to Build Right Studios Pager, {username}!</h2>
+                    <p>We're excited to have you on board. Please verify your email address to activate your account and access the dispatch dashboard.</p>
+                    <br/>
+                    <a href="{verify_link}" style="background-color: #06b6d4; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Verify My Account</a>
+                    <br/><br/>
+                    <p>If you did not request this, please ignore this email.</p>
+                </div>
+                """
                 response = resend.Emails.send({
                     "from": "Build Right Studios <welcome@daddymommyfinger.xyz>",
                     "to": user_email,
-                    "subject": "Welcome to Build Right Studios Pager",
-                    "html": get_welcome_email_html(username)
+                    "subject": "Verify Your Account - Build Right Studios",
+                    "html": html_content
                 })
                 print(f"Resend email dispatched successfully: {response}", flush=True)
             else:
@@ -190,7 +216,7 @@ async def register(user: User, background_tasks: BackgroundTasks):
         except Exception as e:
             print(f"Failed to send email to {user_email} via Resend: {e}", flush=True)
             
-    background_tasks.add_task(send_welcome_email, email, user.username)
+    background_tasks.add_task(send_verification_email, email, user.username, verification_token)
     
     token = create_token(user.username)
     return {
@@ -199,6 +225,37 @@ async def register(user: User, background_tasks: BackgroundTasks):
         "username": user.username,
         "role": user.role
     }
+
+from fastapi.responses import HTMLResponse
+
+@app.get("/verify", response_class=HTMLResponse)
+async def verify_email(token: str):
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT username FROM users WHERE verification_token = %s", (token,))
+    row = cursor.fetchone()
+    
+    if not row:
+        cursor.close()
+        conn.close()
+        return "<h1>Invalid or expired verification link.</h1>"
+        
+    username = row["username"]
+    cursor.execute("UPDATE users SET is_verified = TRUE, verification_token = NULL WHERE username = %s", (username,))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    
+    return f"""
+    <html>
+        <body style="font-family: sans-serif; text-align: center; margin-top: 50px; background-color: #0f172a; color: white;">
+            <h1 style="color: #22d3ee;">Email Verified Successfully!</h1>
+            <p>Welcome to Dispatch, {username}. You may now close this window and log in to the app.</p>
+            <br/>
+            <a href="https://dispatch-cjus.vercel.app" style="color: #22d3ee;">Go to Pager App</a>
+        </body>
+    </html>
+    """
 
 class GoogleLoginRequest(BaseModel):
     token: str
@@ -235,7 +292,7 @@ async def google_login(req: GoogleLoginRequest, background_tasks: BackgroundTask
         # 3. Create new user with dummy password hash
         dummy_hash = ph.hash(f"google_oauth_dummy_{uuid.uuid4()}")
         cursor.execute(
-            "INSERT INTO users (username, password_hash, email, role) VALUES (%s, %s, %s, %s) RETURNING *",
+            "INSERT INTO users (username, password_hash, email, role, is_verified) VALUES (%s, %s, %s, %s, TRUE) RETURNING *",
             (name, dummy_hash, email, "Field Responder")
         )
         user = cursor.fetchone()
@@ -270,13 +327,16 @@ async def google_login(req: GoogleLoginRequest, background_tasks: BackgroundTask
 async def login(user: User):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT password_hash, role FROM users WHERE username = %s", (user.username,))
+    cursor.execute("SELECT password_hash, role, is_verified FROM users WHERE username = %s", (user.username,))
     row = cursor.fetchone()
     cursor.close()
     conn.close()
     
     if not row:
         raise HTTPException(status_code=401, detail="Invalid credentials")
+        
+    if not row.get("is_verified", True):
+        raise HTTPException(status_code=403, detail="Please check your email to verify your account first.")
         
     try:
         ph.verify(row["password_hash"], user.password)

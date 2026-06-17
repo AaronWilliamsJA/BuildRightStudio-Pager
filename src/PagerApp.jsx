@@ -414,9 +414,7 @@ export default function PagerApp() {
   const [ws, setWs] = useState(null);
   const [loginData, setLoginData] = useState({ username: "", password: "", role: "Field Responder", admin_code: "" });
   const [isRegistering, setIsRegistering] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [registrationPending, setRegistrationPending] = useState(false);
-  const [registrationToken, setRegistrationToken] = useState(null);
   const [registrationUsername, setRegistrationUsername] = useState(null);
   const [activeUsers, setActiveUsers] = useState([]);
   const messagesEndRef = useRef(null);
@@ -474,16 +472,16 @@ export default function PagerApp() {
 
     if (isRegistering) {
       if (!loginData.email) {
-        alert("Email is required for registration.");
+        addToast("error", "Validation Error", "Email is required for registration.");
         return;
       }
       if (loginData.password !== loginData.confirmPassword) {
-        alert("Passwords do not match");
+        addToast("error", "Validation Error", "Passwords do not match.");
         return;
       }
       const score = 0 + (loginData.password.length >= 8 ? 1 : 0) + (/[A-Z]/.test(loginData.password) ? 1 : 0) + (/\d/.test(loginData.password) ? 1 : 0) + (/[!@#$%^&*(),.?":{}|<>]/.test(loginData.password) ? 1 : 0);
       if (score < 4) {
-        alert("Password is too weak. Must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character.");
+        addToast("error", "Weak Password", "Password must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character.");
         return;
       }
     }
@@ -496,15 +494,15 @@ export default function PagerApp() {
       });
 
       if (!res.ok) {
-        const errText = await res.text().catch(() => null);
-        alert("Request failed: " + (errText || res.statusText));
+        const errData = await res.json().catch(() => null);
+        const errText = errData?.detail || await res.text().catch(() => null);
+        addToast("error", "Request failed", errText || res.statusText);
         return;
       }
 
       const data = await res.json();
       if (isRegistering) {
         // registration flow: show verification step instead of auto-auth
-        setRegistrationToken(data.access_token);
         setRegistrationUsername(data.username || loginData.username);
         setRegistrationPending(true);
       } else {
@@ -512,7 +510,7 @@ export default function PagerApp() {
         connectWebSocket(data.access_token, data.username);
       }
     } catch (e) {
-      alert("Error: " + e.message);
+      addToast("error", "Network Error", e.message);
     }
   };
 
@@ -605,7 +603,7 @@ export default function PagerApp() {
       }
     };
 
-    socket.onerror = () => alert("WebSocket error");
+    socket.onerror = () => addToast("error", "Connection Error", "WebSocket error occurred");
     socket.onclose = () => console.log("WebSocket closed");
 
     setWs(socket);
@@ -960,20 +958,18 @@ export default function PagerApp() {
                 {registrationPending ? (
                   <BoxReveal boxColor="#1e293b" duration={0.3} overflow="visible" width="100%">
                     <div className="space-y-6 rounded-2xl border border-white/10 bg-white/5 p-8 text-center">
-                      <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Verify account</p>
+                      <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Check Your Email</p>
                       <p className="text-slate-300">Registration succeeded for <span className="font-semibold text-white">{registrationUsername}</span>.</p>
+                      <p className="text-sm text-slate-400 mt-2 font-medium">A verification link has been sent to your email address.</p>
+                      <p className="text-xs text-slate-500 mt-1">Please click the link to activate your account before logging in.</p>
                       <button
                         onClick={() => {
-                          const authObj = { access_token: registrationToken, token_type: "bearer", username: registrationUsername };
-                          setAuth(authObj);
-                          connectWebSocket(registrationToken, registrationUsername);
                           setRegistrationPending(false);
-                          setRegistrationToken(null);
                           setIsRegistering(false);
                         }}
-                        className="relative group/btn mt-4 inline-flex w-full items-center justify-center rounded-md bg-gradient-to-br from-zinc-900 to-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-[0px_1px_0px_0px_#3f3f46_inset,0px_-1px_0px_0px_#3f3f46_inset] outline-none hover:cursor-pointer"
+                        className="relative group/btn mt-5 inline-flex w-full items-center justify-center rounded-md bg-gradient-to-br from-zinc-900 to-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-[0px_1px_0px_0px_#3f3f46_inset,0px_-1px_0px_0px_#3f3f46_inset] outline-none hover:cursor-pointer"
                       >
-                        {"Verify & Continue \u2192"}
+                        {"Return to Login \u2192"}
                         <BottomGradient />
                       </button>
                     </div>
@@ -1170,7 +1166,7 @@ export default function PagerApp() {
                         <button
                           onClick={() => {
                             setIsRegistering(!isRegistering);
-                            setLoginData({ username: "", password: "", confirmPassword: "", email: "" });
+                            setLoginData({ username: "", password: "", confirmPassword: "", email: "", role: "Field Responder", admin_code: "" });
                             setRegistrationPending(false);
                           }}
                           className="font-medium text-cyan-300 hover:text-cyan-200 outline-none"
