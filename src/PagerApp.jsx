@@ -414,6 +414,7 @@ export default function PagerApp() {
   const [ws, setWs] = useState(null);
   const [loginData, setLoginData] = useState({ username: "", password: "", role: "Field Responder", admin_code: "" });
   const [isRegistering, setIsRegistering] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [registrationPending, setRegistrationPending] = useState(false);
   const [registrationUsername, setRegistrationUsername] = useState(null);
   const [activeUsers, setActiveUsers] = useState([]);
