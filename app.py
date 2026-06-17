@@ -8,8 +8,8 @@ import asyncio
 from typing import Dict, Set
 import uvicorn
 import os
-import os
-import sqlite3
+import psycopg2
+from psycopg2.extras import RealDictCursor
 import resend
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -36,16 +36,19 @@ resend.api_key = os.getenv("RESEND_API_KEY", "re_JtUBNiLZ_EvzkfATjWFS28R9jDQaQtS
 
 # Setup Database and Argon2
 ph = PasswordHasher()
-DB_FILE = "pager.db"
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://postgres:IamAaron%4012345@db.alfscaijtkwkqfniqxcm.supabase.co:5432/postgres"
+)
 
 def get_db():
-    conn = sqlite3.connect(DB_FILE, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
+    conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
     return conn
 
 def init_db():
     conn = get_db()
-    conn.execute('''
+    cursor = conn.cursor()
+    cursor.execute('''
         CREATE TABLE IF NOT EXISTS users (
             username TEXT PRIMARY KEY,
             password_hash TEXT NOT NULL,
@@ -55,6 +58,7 @@ def init_db():
         )
     ''')
     conn.commit()
+    cursor.close()
     conn.close()
 
 init_db()
@@ -62,8 +66,9 @@ init_db()
 def get_user_role(username: str) -> str:
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT role FROM users WHERE username = ?", (username,))
+    cursor.execute("SELECT role FROM users WHERE username = %s", (username,))
     row = cursor.fetchone()
+    cursor.close()
     conn.close()
     return row["role"] if row else "Field Responder"
 
@@ -72,6 +77,7 @@ def get_all_users() -> list:
     cursor = conn.cursor()
     cursor.execute("SELECT username FROM users")
     users = [row["username"] for row in cursor.fetchall()]
+    cursor.close()
     conn.close()
     return users
 
@@ -121,8 +127,9 @@ def verify_token(token: str):
 async def register(user: User, background_tasks: BackgroundTasks):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT username FROM users WHERE username = ?", (user.username,))
+    cursor.execute("SELECT username FROM users WHERE username = %s", (user.username,))
     if cursor.fetchone():
+        cursor.close()
         conn.close()
         raise HTTPException(status_code=400, detail="User already exists")
     
@@ -130,10 +137,11 @@ async def register(user: User, background_tasks: BackgroundTasks):
     email = f"{user.username}@pager.local"
     
     cursor.execute(
-        "INSERT INTO users (username, password_hash, email, role) VALUES (?, ?, ?, ?)",
+        "INSERT INTO users (username, password_hash, email, role) VALUES (%s, %s, %s, %s)",
         (user.username, password_hash, email, user.role)
     )
     conn.commit()
+    cursor.close()
     conn.close()
     
     # Send welcome email asynchronously
@@ -162,8 +170,9 @@ async def register(user: User, background_tasks: BackgroundTasks):
 async def login(user: User):
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT password_hash, role FROM users WHERE username = ?", (user.username,))
+    cursor.execute("SELECT password_hash, role FROM users WHERE username = %s", (user.username,))
     row = cursor.fetchone()
+    cursor.close()
     conn.close()
     
     if not row:
