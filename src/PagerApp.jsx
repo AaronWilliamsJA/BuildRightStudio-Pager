@@ -220,7 +220,7 @@ function PixelHero({
   }, []);
 
   return (
-    <div className="relative w-full min-h-[100dvh] bg-slate-950 flex flex-col justify-between md:justify-center md:gap-6 py-8 md:py-0 px-2 sm:px-6 overflow-hidden select-none isolate text-white">
+    <div className="relative w-full min-h-[100dvh] bg-slate-950 flex flex-col justify-between md:justify-center md:gap-6 py-8 px-2 sm:px-6 overflow-y-auto select-none isolate text-white">
       <style>{`
         @keyframes marquee {
           0% { transform: translateX(0%); }
@@ -306,7 +306,7 @@ function PixelHero({
       </div>
 
       <div
-        className={cn("hidden md:flex absolute bottom-8 left-0 right-0 w-full z-10 pointer-events-auto flex-col items-center justify-center gap-4 transition-all duration-1000 transform order-3 md:order-4", isLoaded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8")}
+        className={cn("hidden md:flex mt-12 w-full z-10 pointer-events-auto flex-col items-center justify-center gap-4 transition-all duration-1000 transform order-3 md:order-4", isLoaded ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8")}
         style={{ transitionDelay: "600ms" }}
       >
         <span className="text-[10px] uppercase tracking-[0.3em] text-slate-500 font-medium select-none">
