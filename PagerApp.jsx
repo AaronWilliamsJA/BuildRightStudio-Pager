@@ -65,8 +65,12 @@ export default function PagerApp() {
       const msg = JSON.parse(event.data);
 
       if (msg.type === "active_users") {
-        setActiveUsers(msg.users);
-      } else if (msg.type === "user_join" || msg.type === "user_left") {
+        setActiveUsers(msg.users.map(u => u.username));
+      } else if (msg.type === "user_join") {
+        setActiveUsers((prev) => prev.includes(msg.username) ? prev : [...prev, msg.username]);
+        setMessages((prev) => [...prev, msg]);
+      } else if (msg.type === "user_left") {
+        setActiveUsers((prev) => prev.filter(u => u !== msg.username));
         setMessages((prev) => [...prev, msg]);
       } else if (msg.type === "call_alert") {
         // Play alert sound
@@ -304,7 +308,7 @@ export default function PagerApp() {
                 <>
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-semibold text-indigo-400">
-                      {msg.sender}
+                      {msg.type === "dm_sent" ? `To: ${msg.target}` : msg.sender}
                     </span>
                     <span className="text-xs text-gray-500">
                       {msg.timestamp

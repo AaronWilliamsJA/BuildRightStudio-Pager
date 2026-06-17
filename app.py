@@ -281,13 +281,20 @@ async def websocket_endpoint(websocket: WebSocket):
                             await ws.send_json(msg)
                 
                 # Broadcast to channel that call was initiated
-                await broadcast({
+                call_initiated_msg = {
                     "type": "call_initiated",
                     "caller": username,
                     "role": get_user_role(username),
                     "targets": targets,
                     "timestamp": datetime.now().isoformat()
-                })
+                }
+                for user, users_sockets in list(active_connections.items()):
+                    if user not in targets:
+                        for ws in list(users_sockets):
+                            try:
+                                await ws.send_json(call_initiated_msg)
+                            except:
+                                pass
             
             elif msg["type"] == "broadcast":
                 # Broadcast alert to everyone
@@ -325,11 +332,11 @@ async def websocket_endpoint(websocket: WebSocket):
                     if username in active_statuses:
                         del active_statuses[username]
             
-            await broadcast({
-                "type": "user_left",
-                "username": username,
-                "timestamp": datetime.now().isoformat()
-            })
+                    await broadcast({
+                        "type": "user_left",
+                        "username": username,
+                        "timestamp": datetime.now().isoformat()
+                    })
 
 async def broadcast(message: dict):
     """Send message to all connected users"""
