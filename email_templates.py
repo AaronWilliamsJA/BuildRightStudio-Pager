@@ -4,7 +4,7 @@ def get_welcome_email_html(username: str) -> str:
     <html>
     <head>
     <meta charset="UTF-8">
-    <title>Touchdown confirmed, Astronaut.</title>
+    <title>Welcome to Build Right Studios Pager.</title>
     <style>
         body {{
             margin: 0;

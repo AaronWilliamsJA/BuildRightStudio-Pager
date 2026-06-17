@@ -38,7 +38,7 @@ resend.api_key = os.getenv("RESEND_API_KEY", "re_JtUBNiLZ_EvzkfATjWFS28R9jDQaQtS
 ph = PasswordHasher()
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql://postgres.alfscaijtkwkqfniqxcm:IamAaron%4012345@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"
+    "postgresql://postgres.alfscaijtkwkqfniqxcm:IamAaron%4012345@aws-0-ap-south-1.pooler.supabase.com:6543/postgres"
 )
 
 def get_db():
