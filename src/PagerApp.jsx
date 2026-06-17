@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Bell, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, Shield } from "lucide-react";
 import { cn } from "./lib/utils";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./components/ui/alert-1";
+import { AnimatedInput, BoxReveal, LoginRipple, DispatchOrbitDisplay, BottomGradient } from "./components/AnimatedLogin";
 
 import { 
   RiAlertFill, 
@@ -898,195 +899,225 @@ export default function PagerApp() {
 
       content = (
         <div
-          className="min-h-screen flex items-center justify-center font-light relative w-full px-4 pt-24 pb-12 md:pt-32 md:pb-24"
+          className="min-h-screen flex font-light relative w-full"
           style={{ background: "radial-gradient(ellipse at top left, rgba(56,189,248,0.06) 0%, transparent 45%), radial-gradient(ellipse at bottom right, rgba(99,102,241,0.08) 0%, transparent 50%), #020617" }}
         >
-          <div className="mx-auto grid max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-4 py-8 lg:px-8 w-full items-center z-10">
-            <div className="hidden xl:flex rounded-[32px] p-10 w-full h-full bg-slate-900 border border-slate-800">
-              <motion.section
-                initial={{ opacity: 0, x: -80 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.7 }}
-                className="relative flex h-full w-full flex-col justify-center gap-16"
-              >
-                <div className="flex flex-col items-start text-left">
-                  <div className="inline-flex items-center justify-center rounded-3xl bg-slate-800/80 px-4 py-2 text-xs uppercase tracking-[0.3em] text-slate-300 shadow-sm shadow-slate-950/20">
-                    <span className="text-cyan-300">Build Right Studios</span>
-                  </div>
-                  <h2 className="mt-10 text-5xl font-extrabold tracking-tight text-white sm:text-6xl">
-                    Dispatch Login
-                  </h2>
-                  <p className="mt-4 max-w-xl text-slate-400 sm:text-lg">
-                    Fast real-time alerts and direct messages for your team.
-                  </p>
-                </div>
+          <section className="flex w-full max-lg:justify-center min-h-screen">
+            {/* Left Side – Orbit Animation (hidden on mobile / tablet) */}
+            <span className="flex flex-col justify-center w-1/2 max-lg:hidden relative overflow-hidden">
+              <LoginRipple mainCircleSize={100} />
+              <DispatchOrbitDisplay />
+            </span>
 
-                <div className="relative flex min-h-[420px] items-center justify-center rounded-[28px] border border-white/10 bg-white/5 p-8 shadow-inner">
-                  <div className="absolute inset-0 rounded-[28px] bg-[radial-gradient(circle_at_center,_rgba(59,130,246,0.14),_transparent_20%),radial-gradient(circle_at_top_left,_rgba(139,92,246,0.16),_transparent_22%)]" />
-                  <div className="relative flex h-full w-full items-center justify-center">
-                    <div className="absolute inset-0 rounded-[28px] border border-white/10" />
-
-                    <div className="absolute left-[12%] top-[18%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                      Real-time Alerts
-                    </div>
-                    <div className="absolute right-[10%] top-[20%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                      Team Chat
-                    </div>
-                    <div className="absolute left-[10%] bottom-[18%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                      Call Alerts
-                    </div>
-                    <div className="absolute right-[12%] bottom-[22%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
-                      Broadcasts
-                    </div>
-                    <div className="absolute top-[46%] left-[48%] w-36 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20 bg-black/55 p-4 text-center text-sm font-semibold text-white shadow-xl">
-                      Dispatch Hub
-                    </div>
-                  </div>
-                </div>
-
-              </motion.section>
-            </div>
-
-            <div className="rounded-[32px] p-10 w-full h-full bg-slate-900 border border-slate-800 text-white">
-              <motion.section
-                initial={{ opacity: 0, x: 80 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.7, delay: 0.1 }}
-                className="relative flex h-full flex-col justify-between"
-              >
-                <div className="mb-8 flex items-center justify-between gap-4">
-                  <div>
-                    <p className="text-sm uppercase tracking-[0.25em] text-cyan-400/80">Dispatch login</p>
-                    <h1 className="mt-4 text-3xl font-extrabold text-white">{loginLabel}</h1>
-                    <p className="mt-2 text-slate-300">{loginSubLabel}</p>
-                  </div>
-                </div>
+            {/* Right Side – Login Form */}
+            <span className="w-1/2 min-h-screen flex flex-col justify-center items-center max-lg:w-full max-lg:px-[8%] pt-24 pb-12 px-8">
+              <div className="flex flex-col gap-3 w-full max-w-sm mx-auto">
+                {/* Header */}
+                <BoxReveal boxColor="#1e293b" duration={0.3}>
+                  <p className="text-xs uppercase tracking-[0.25em] text-cyan-400/80 font-semibold">Dispatch Login</p>
+                </BoxReveal>
+                <BoxReveal boxColor="#1e293b" duration={0.3}>
+                  <h2 className="font-bold text-3xl text-white">{loginLabel}</h2>
+                </BoxReveal>
+                <BoxReveal boxColor="#1e293b" duration={0.3} className="pb-2">
+                  <p className="text-slate-400 text-sm max-w-sm">{loginSubLabel}</p>
+                </BoxReveal>
 
                 {registrationPending ? (
-                  <div className="space-y-6 rounded-[28px] border border-white/10 bg-white/5 p-8 text-center">
-                    <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Verify account</p>
-                    <p className="text-slate-300">Registration succeeded for <span className="font-semibold text-white">{registrationUsername}</span>.</p>
-                    <button
-                      onClick={() => {
-                        const authObj = { access_token: registrationToken, token_type: "bearer", username: registrationUsername };
-                        setAuth(authObj);
-                        connectWebSocket(registrationToken, registrationUsername);
-                        setRegistrationPending(false);
-                        setRegistrationToken(null);
-                        setIsRegistering(false);
-                      }}
-                      className="mt-4 inline-flex w-full items-center justify-center rounded-3xl bg-white/20 border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/30 hover:scale-[1.02] active:scale-[0.98]"
-                      style={{ transitionTimingFunction: "cubic-bezier(0.175, 0.885, 0.32, 2.2)" }}
-                    >
-                      Verify & Continue
-                    </button>
-                  </div>
+                  <BoxReveal boxColor="#1e293b" duration={0.3} overflow="visible" width="100%">
+                    <div className="space-y-6 rounded-2xl border border-white/10 bg-white/5 p-8 text-center">
+                      <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Verify account</p>
+                      <p className="text-slate-300">Registration succeeded for <span className="font-semibold text-white">{registrationUsername}</span>.</p>
+                      <button
+                        onClick={() => {
+                          const authObj = { access_token: registrationToken, token_type: "bearer", username: registrationUsername };
+                          setAuth(authObj);
+                          connectWebSocket(registrationToken, registrationUsername);
+                          setRegistrationPending(false);
+                          setRegistrationToken(null);
+                          setIsRegistering(false);
+                        }}
+                        className="relative group/btn mt-4 inline-flex w-full items-center justify-center rounded-md bg-gradient-to-br from-zinc-900 to-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-[0px_1px_0px_0px_#3f3f46_inset,0px_-1px_0px_0px_#3f3f46_inset] outline-none hover:cursor-pointer"
+                      >
+                        {"Verify & Continue \u2192"}
+                        <BottomGradient />
+                      </button>
+                    </div>
+                  </BoxReveal>
                 ) : (
-                  <form onSubmit={handleLogin} className="space-y-6">
-                    <div className="space-y-3">
-                      <label className="block text-sm font-medium text-slate-200">Username</label>
-                      <input
-                        type="text"
-                        placeholder="Username"
-                        value={loginData.username}
-                        onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
-                        className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                      />
-                    </div>
+                  <>
+                    {/* Google Login Button */}
+                    {!isRegistering && (
+                      <>
+                        <BoxReveal boxColor="#1e293b" duration={0.3} overflow="visible" width="100%">
+                          <button
+                            className="relative group/btn bg-transparent w-full rounded-md border border-white/20 h-10 font-medium outline-none hover:cursor-pointer text-white text-sm"
+                            type="button"
+                            onClick={() => console.log("Google login \u2013 coming soon")}
+                          >
+                            <span className="flex items-center justify-center w-full h-full gap-3">
+                              <img
+                                src="https://cdn1.iconfinder.com/data/icons/google-s-logo/150/Google_Icons-09-512.png"
+                                width={22}
+                                height={22}
+                                alt="Google"
+                                style={{ objectFit: "contain" }}
+                              />
+                              Login with Google
+                            </span>
+                            <BottomGradient />
+                          </button>
+                        </BoxReveal>
 
-                    {isRegistering && (
-                      <div className="space-y-3">
-                        <label className="block text-sm font-medium text-slate-200">Email (optional)</label>
-                        <input
-                          type="email"
-                          placeholder="you@company.com"
-                          value={loginData.email || ""}
-                          onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
-                          className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                        />
-                      </div>
+                        <BoxReveal boxColor="#1e293b" duration={0.3} width="100%">
+                          <div className="flex items-center gap-4 my-1">
+                            <div className="flex-1 border-t border-dashed border-slate-700" />
+                            <p className="text-slate-500 text-xs font-medium">or</p>
+                            <div className="flex-1 border-t border-dashed border-slate-700" />
+                          </div>
+                        </BoxReveal>
+                      </>
                     )}
 
-                    {isRegistering && (
-                      <div className="space-y-3">
-                        <label className="block text-sm font-medium text-slate-200">Operational Role</label>
-                        <select
-                          value={loginData.role || "Field Responder"}
-                          onChange={(e) => setLoginData({ ...loginData, role: e.target.value })}
-                          className="w-full rounded-3xl border border-white/20 bg-slate-900 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                        >
-                          <option value="Supervisor">Supervisor</option>
-                          <option value="Radio Operator">Radio Operator</option>
-                          <option value="Field Responder">Field Responder</option>
-                          <option value="Command Staff">Command Staff</option>
-                        </select>
-                      </div>
-                    )}
-
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between text-sm text-slate-300">
-                        <label className="font-medium">Password</label>
-                      </div>
-                      <div className="relative">
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          placeholder="Enter your password"
-                          value={loginData.password}
-                          onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                          className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 pr-12 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
+                    {/* Login / Register Form */}
+                    <form onSubmit={handleLogin} className="flex flex-col gap-1">
+                      {/* Username */}
+                      <BoxReveal boxColor="#1e293b" duration={0.3}>
+                        <label className="text-sm font-medium text-slate-200 leading-none">
+                          Username <span className="text-red-500">*</span>
+                        </label>
+                      </BoxReveal>
+                      <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
+                        <AnimatedInput
+                          type="text"
+                          placeholder="Enter your username"
+                          value={loginData.username}
+                          onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
                         />
+                      </BoxReveal>
+
+                      {/* Email (Register only) */}
+                      {isRegistering && (
+                        <>
+                          <BoxReveal boxColor="#1e293b" duration={0.3}>
+                            <label className="text-sm font-medium text-slate-200 leading-none">
+                              Email <span className="text-slate-500 text-xs">(optional)</span>
+                            </label>
+                          </BoxReveal>
+                          <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
+                            <AnimatedInput
+                              type="email"
+                              placeholder="you@company.com"
+                              value={loginData.email || ""}
+                              onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
+                            />
+                          </BoxReveal>
+                        </>
+                      )}
+
+                      {/* Operational Role (Register only) */}
+                      {isRegistering && (
+                        <>
+                          <BoxReveal boxColor="#1e293b" duration={0.3}>
+                            <label className="text-sm font-medium text-slate-200 leading-none">
+                              Operational Role <span className="text-red-500">*</span>
+                            </label>
+                          </BoxReveal>
+                          <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
+                            <select
+                              value={loginData.role || "Field Responder"}
+                              onChange={(e) => setLoginData({ ...loginData, role: e.target.value })}
+                              className="flex h-10 w-full rounded-md border-none bg-zinc-800 px-3 py-2 text-sm text-white shadow-[0px_0px_1px_1px_#404040] focus-visible:ring-[2px] focus-visible:ring-neutral-600 focus-visible:outline-none"
+                            >
+                              <option value="Supervisor">Supervisor</option>
+                              <option value="Radio Operator">Radio Operator</option>
+                              <option value="Field Responder">Field Responder</option>
+                              <option value="Command Staff">Command Staff</option>
+                            </select>
+                          </BoxReveal>
+                        </>
+                      )}
+
+                      {/* Password */}
+                      <BoxReveal boxColor="#1e293b" duration={0.3}>
+                        <label className="text-sm font-medium text-slate-200 leading-none">
+                          Password <span className="text-red-500">*</span>
+                        </label>
+                      </BoxReveal>
+                      <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
+                        <div className="relative">
+                          <AnimatedInput
+                            type={showPassword ? "text" : "password"}
+                            placeholder="Enter your password"
+                            value={loginData.password}
+                            onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(!showPassword)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition z-10"
+                          >
+                            {showPassword ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
+                          </button>
+                        </div>
+                      </BoxReveal>
+
+                      {/* Confirm Password (Register only) */}
+                      {isRegistering && (
+                        <>
+                          <BoxReveal boxColor="#1e293b" duration={0.3}>
+                            <label className="text-sm font-medium text-slate-200 leading-none">
+                              Confirm Password <span className="text-red-500">*</span>
+                            </label>
+                          </BoxReveal>
+                          <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
+                            <AnimatedInput
+                              type={showPassword ? "text" : "password"}
+                              placeholder="Confirm your password"
+                              value={loginData.confirmPassword || ""}
+                              onChange={(e) => setLoginData({ ...loginData, confirmPassword: e.target.value })}
+                            />
+                          </BoxReveal>
+                        </>
+                      )}
+
+                      {/* Submit Button */}
+                      <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} overflow="visible">
                         <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-100"
+                          className="relative group/btn bg-gradient-to-br from-zinc-900 to-zinc-900 block w-full text-white rounded-md h-10 font-medium shadow-[0px_1px_0px_0px_#3f3f46_inset,0px_-1px_0px_0px_#3f3f46_inset] outline-none hover:cursor-pointer mt-1"
+                          type="submit"
                         >
-                          {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                          {isRegistering ? "Create Account" : "Sign in"} {"\u2192"}
+                          <BottomGradient />
                         </button>
-                      </div>
-                    </div>
+                      </BoxReveal>
+                    </form>
 
-                    {isRegistering && (
-                      <div className="space-y-3">
-                        <label className="block text-sm font-medium text-slate-200">Confirm Password</label>
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          placeholder="Confirm password"
-                          value={loginData.confirmPassword || ""}
-                          onChange={(e) => setLoginData({ ...loginData, confirmPassword: e.target.value })}
-                          className="w-full rounded-3xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] transition focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/20"
-                        />
+                    {/* Toggle Login / Register & Forgot Password */}
+                    <BoxReveal boxColor="#1e293b" duration={0.3}>
+                      <div className="mt-2 flex flex-col gap-3 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
+                        <button
+                          onClick={() => {
+                            setIsRegistering(!isRegistering);
+                            setLoginData({ username: "", password: "", confirmPassword: "", email: "" });
+                            setRegistrationPending(false);
+                          }}
+                          className="font-medium text-cyan-300 hover:text-cyan-200 outline-none"
+                        >
+                          {isRegistering ? "Already have an account? Login" : "Don't have an account? Create one"}
+                        </button>
+                        {!isRegistering && <span className="text-slate-500 cursor-pointer hover:text-slate-300 transition">Forgot password?</span>}
                       </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      className="w-full rounded-3xl bg-white/20 border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/30 hover:scale-[1.02] active:scale-[0.98] outline-none"
-                      style={{ transitionTimingFunction: "cubic-bezier(0.175, 0.885, 0.32, 2.2)" }}
-                    >
-                      {isRegistering ? "Create Account" : "Sign in →"}
-                    </button>
-                  </form>
+                    </BoxReveal>
+                  </>
                 )}
-
-                <div className="mt-6 flex flex-col gap-4 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
-                  <button
-                    onClick={() => {
-                      setIsRegistering(!isRegistering);
-                      setLoginData({ username: "", password: "", confirmPassword: "", email: "" });
-                      setRegistrationPending(false);
-                    }}
-                    className="font-medium text-cyan-300 hover:text-cyan-200"
-                  >
-                    {isRegistering ? "Already have an account? Login" : "Don't have an account? Create one"}
-                  </button>
-                  {!isRegistering && <span className="text-slate-400">Forgot password?</span>}
-                </div>
-              </motion.section>
-            </div>
-          </div>
+              </div>
+            </span>
+          </section>
         </div>
       );
     }
+
 
     return (
       <div className="relative min-h-screen w-full bg-slate-950">
