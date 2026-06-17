@@ -95,6 +95,7 @@ class User(BaseModel):
     password: str
     email: str = None
     role: str = "Field Responder"
+    admin_code: str = None
 
 class Token(BaseModel):
     access_token: str
@@ -136,6 +137,12 @@ async def register(user: User, background_tasks: BackgroundTasks):
         cursor.close()
         conn.close()
         raise HTTPException(status_code=400, detail="User already exists")
+        
+    if user.role != "Field Responder":
+        if user.admin_code != "BRS-ADMIN-2026":
+            cursor.close()
+            conn.close()
+            raise HTTPException(status_code=403, detail="Invalid Admin Passcode")
     
     password_hash = ph.hash(user.password)
     email = user.email if user.email else f"{user.username}@pager.local"

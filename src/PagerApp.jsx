@@ -412,7 +412,7 @@ export default function PagerApp() {
   const [input, setInput] = useState("");
   const [selectedUser, setSelectedUser] = useState(null);
   const [ws, setWs] = useState(null);
-  const [loginData, setLoginData] = useState({ username: "", password: "", role: "Field Responder" });
+  const [loginData, setLoginData] = useState({ username: "", password: "", role: "Field Responder", admin_code: "" });
   const [isRegistering, setIsRegistering] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [registrationPending, setRegistrationPending] = useState(false);
@@ -1052,12 +1052,31 @@ export default function PagerApp() {
                               onChange={(e) => setLoginData({ ...loginData, role: e.target.value })}
                               className="flex h-10 w-full rounded-md border-none bg-zinc-800 px-3 py-2 text-sm text-white shadow-[0px_0px_1px_1px_#404040] focus-visible:ring-[2px] focus-visible:ring-neutral-600 focus-visible:outline-none"
                             >
-                              <option value="Supervisor">Supervisor</option>
-                              <option value="Radio Operator">Radio Operator</option>
+                              <option value="Supervisor">Supervisor (Admin)</option>
+                              <option value="Radio Operator">Radio Operator (Admin)</option>
                               <option value="Field Responder">Field Responder</option>
-                              <option value="Command Staff">Command Staff</option>
+                              <option value="Command Staff">Command Staff (Admin)</option>
                             </select>
                           </BoxReveal>
+                          
+                          {/* Admin Passcode (Appears only if an admin role is selected) */}
+                          {loginData.role !== "Field Responder" && (
+                            <>
+                              <BoxReveal boxColor="#1e293b" duration={0.3}>
+                                <label className="text-sm font-medium text-slate-200 leading-none">
+                                  Admin Passcode <span className="text-red-500">*</span>
+                                </label>
+                              </BoxReveal>
+                              <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
+                                <AnimatedInput
+                                  type="password"
+                                  placeholder="Enter secret passcode"
+                                  value={loginData.admin_code || ""}
+                                  onChange={(e) => setLoginData({ ...loginData, admin_code: e.target.value })}
+                                />
+                              </BoxReveal>
+                            </>
+                          )}
                         </>
                       )}
 
