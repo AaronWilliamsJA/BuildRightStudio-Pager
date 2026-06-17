@@ -165,13 +165,28 @@ async def register(user: User, background_tasks: BackgroundTasks):
                 html_content = get_welcome_email_html(username)
                 msg.attach(MIMEText(html_content, "html"))
                 
-                # Send email
-                server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT)
+                # Strip spaces from password in case user copied "xxxx xxxx xxxx xxxx"
+                clean_password = SMTP_PASSWORD.replace(" ", "")
+                
+                # Attempt port 465 (SSL) first, as cloud hosts like Render often block port 587
+                try:
+                    print("Attempting to send email via Gmail SMTP_SSL (port 465)...")
+                    server = smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10)
+                    server.login(SMTP_USERNAME, clean_password)
+                    server.sendmail(SMTP_USERNAME, user_email, msg.as_string())
+                    server.quit()
+                    print(f"Gmail SMTP (SSL) email sent successfully to {user_email}")
+                    return
+                except Exception as ssl_err:
+                    print(f"SMTP SSL (port 465) failed: {ssl_err}. Falling back to SMTP TLS (port 587)...")
+                
+                # Fallback to port 587 (TLS)
+                server = smtplib.SMTP("smtp.gmail.com", 587, timeout=10)
                 server.starttls()
-                server.login(SMTP_USERNAME, SMTP_PASSWORD)
+                server.login(SMTP_USERNAME, clean_password)
                 server.sendmail(SMTP_USERNAME, user_email, msg.as_string())
                 server.quit()
-                print(f"Gmail SMTP email sent successfully to {user_email}")
+                print(f"Gmail SMTP (TLS) email sent successfully to {user_email}")
             else:
                 print(f"Skipping welcome email: no valid email address provided for {username}")
         except Exception as e:
