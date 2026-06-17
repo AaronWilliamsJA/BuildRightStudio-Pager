@@ -160,7 +160,7 @@ def get_welcome_email_html(username: str) -> str:
                     <p>Use the button below to open Pager and get started.</p>
                     
                     <div class="button-container">
-                        <a href="https://pager-app-package.vercel.app/" class="button">Open Pager</a>
+                        <a href="https://pager-app-package.vercel.app/" class="button" style="background-color: #1b6f4a; color: #ffffff !important; text-decoration: none; padding: 14px 24px; font-weight: 700; font-size: 15px; border-radius: 6px; display: inline-block;">Open Pager</a>
                     </div>
                     
                     <p class="section-title">What you can do</p>

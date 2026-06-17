@@ -898,10 +898,10 @@ export default function PagerApp() {
 
       content = (
         <div
-          className="min-h-screen h-full flex items-center justify-center font-light relative overflow-hidden w-full px-4 pt-24"
+          className="min-h-screen flex items-center justify-center font-light relative w-full px-4 py-12 md:py-24"
           style={{ background: "radial-gradient(ellipse at top left, rgba(56,189,248,0.06) 0%, transparent 45%), radial-gradient(ellipse at bottom right, rgba(99,102,241,0.08) 0%, transparent 50%), #020617" }}
         >
-          <div className="mx-auto grid min-h-screen max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-6 py-10 lg:px-12 w-full items-center z-10 mt-12">
+          <div className="mx-auto grid max-w-7xl grid-cols-1 xl:grid-cols-[1.2fr_0.8fr] gap-10 px-4 py-8 lg:px-8 w-full items-center z-10">
             <div className="hidden xl:flex rounded-[32px] p-10 w-full h-full bg-slate-900 border border-slate-800">
               <motion.section
                 initial={{ opacity: 0, x: -80 }}
