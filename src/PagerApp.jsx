@@ -925,7 +925,6 @@ export default function PagerApp() {
                   <div className="absolute inset-0 rounded-[28px] bg-[radial-gradient(circle_at_center,_rgba(59,130,246,0.14),_transparent_20%),radial-gradient(circle_at_top_left,_rgba(139,92,246,0.16),_transparent_22%)]" />
                   <div className="relative flex h-full w-full items-center justify-center">
                     <div className="absolute inset-0 rounded-[28px] border border-white/10" />
-                    <div className="absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400/90 shadow-[0_0_0_12px_rgba(56,189,248,0.18)]" />
 
                     <div className="absolute left-[12%] top-[18%] w-32 rounded-3xl border border-white/20 bg-black/40 p-3 text-center text-xs uppercase tracking-[0.15em] text-slate-300 shadow-lg">
                       Real-time Alerts
