@@ -18,6 +18,7 @@ from email_templates import get_welcome_email_html
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
 import uuid
+import urllib.request
 
 app = FastAPI()
 
@@ -180,13 +181,12 @@ class GoogleLoginRequest(BaseModel):
 @app.post("/auth/google", response_model=Token)
 async def google_login(req: GoogleLoginRequest):
     try:
-        idinfo = id_token.verify_oauth2_token(
-            req.token, 
-            google_requests.Request(), 
-            "949986432538-jmrfuigt2s71tn430qpdes4pm9529opf.apps.googleusercontent.com" # Client ID from Google Cloud
-        )
+        req_auth = urllib.request.Request("https://www.googleapis.com/oauth2/v3/userinfo")
+        req_auth.add_header("Authorization", f"Bearer {req.token}")
+        with urllib.request.urlopen(req_auth) as response:
+            idinfo = json.loads(response.read().decode())
     except Exception as e:
-        raise HTTPException(status_code=401, detail=f"Invalid Google token: {str(e)}")
+        raise HTTPException(status_code=401, detail=f"Invalid Google access token: {str(e)}")
         
     email = idinfo.get('email')
     if not email:
