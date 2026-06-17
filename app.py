@@ -58,7 +58,19 @@ def init_db():
             password_hash TEXT NOT NULL,
             email TEXT,
             role TEXT DEFAULT 'Field Responder',
+            admin_code TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS messages (
+            id SERIAL PRIMARY KEY,
+            type TEXT,
+            sender TEXT,
+            role TEXT,
+            target TEXT,
+            content TEXT,
+            timestamp TEXT
         )
     ''')
     conn.commit()
@@ -84,8 +96,6 @@ def get_all_users() -> list:
     cursor.close()
     conn.close()
     return users
-
-messages_history = []
 active_connections: Dict[str, Set[WebSocket]] = {}  # {username: {websockets}}
 active_statuses: Dict[str, str] = {}  # {username: status}
 
@@ -281,7 +291,15 @@ async def get_users():
 @app.get("/messages")
 async def get_messages(limit: int = 50):
     """Get recent channel messages"""
-    return {"messages": messages_history[-limit:]}
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT type, sender, role, target, content, timestamp FROM messages WHERE type = 'channel_msg' ORDER BY id DESC LIMIT %s", (limit,))
+    rows = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    # Reverse so they are chronological
+    messages = list(reversed(rows))
+    return {"messages": messages}
 
 # ==================== WebSocket ====================
 @app.websocket("/ws")
@@ -339,7 +357,17 @@ async def websocket_endpoint(websocket: WebSocket):
                 # Global channel message
                 msg["sender"] = username
                 msg["role"] = get_user_role(username)
-                messages_history.append(msg)
+                
+                conn_db = get_db()
+                cursor = conn_db.cursor()
+                cursor.execute(
+                    "INSERT INTO messages (type, sender, role, content, timestamp) VALUES (%s, %s, %s, %s, %s)",
+                    ("channel_msg", msg["sender"], msg["role"], msg.get("content", ""), msg["timestamp"])
+                )
+                conn_db.commit()
+                cursor.close()
+                conn_db.close()
+                
                 await broadcast(msg)
             
             elif msg["type"] == "dm":
@@ -347,6 +375,16 @@ async def websocket_endpoint(websocket: WebSocket):
                 msg["sender"] = username
                 msg["role"] = get_user_role(username)
                 target = msg["target"]
+                
+                conn_db = get_db()
+                cursor = conn_db.cursor()
+                cursor.execute(
+                    "INSERT INTO messages (type, sender, target, role, content, timestamp) VALUES (%s, %s, %s, %s, %s, %s)",
+                    ("dm", msg["sender"], target, msg["role"], msg.get("content", ""), msg["timestamp"])
+                )
+                conn_db.commit()
+                cursor.close()
+                conn_db.close()
                 
                 # Send to target user if online
                 if target in active_connections:
