@@ -12,6 +12,9 @@ A professional on-call pager/alert system built with React, FastAPI, and Electro
 - **Multi-Device** - Connect from desktop, web, or multiple machines
 - **WebSocket** - Sub-100ms latency real-time delivery
 - **JWT Auth** - Secure token-based authentication
+- **Argon2id Hashing** - Industry-standard secure password hashing
+- **Supabase Persistence** - Persistent storage via Supabase PostgreSQL
+- **Email Notifications** - Automated welcome emails via Resend API
 
 ## 🏗 System Architecture
 
@@ -20,9 +23,9 @@ Desktop/Web Clients (React + Electron)
         ↓
     WebSocket
         ↓
-FastAPI Backend (Python)
+    FastAPI Backend (Python)
         ↓
-In-Memory Store (extensible to DB)
+  Supabase PostgreSQL (via psycopg v3)
 ```
 
 ## 🚀 Quick Start
@@ -119,20 +122,14 @@ pager-app/
 ## 🔒 Authentication & Security
 
 - **JWT Tokens** - Secure session management (7-day expiry)
-- **Password Hashing** - (implement bcrypt for production)
+- **Password Hashing** - Secure password storage using Argon2id (`argon2-cffi`)
 - **WebSocket Auth** - Token sent on connection
-- **CORS Enabled** - Cross-origin requests allowed (change for production)
+- **CORS Enabled** - Cross-origin requests allowed
+- **Resend Integration** - Sends styled welcome emails to registered users
 
-### Default Users in `app.py`
+### Database Setup
 
-```python
-users_db = {
-    "admin": {"password": "admin123", "email": "admin@pager.local"},
-    "user1": {"password": "pass123", "email": "user1@pager.local"},
-}
-```
-
-Add more users before starting the server, or register via the app.
+The backend connects to a persistent **Supabase PostgreSQL** database using `psycopg` (v3). It connects through the session pooler (`aws-1-ap-south-1.pooler.supabase.com:5432`) to bypass IPv6 limitations on Render.
 
 ## ⚙️ Configuration
 
@@ -318,7 +315,9 @@ Feel free to fork and submit PRs for improvements!
 
 ## 📝 License
 
-MIT License - Use freely in personal and commercial projects
+Proprietary License - Copyright (c) 2026 Build Right Studios. All rights reserved. 
+
+Unauthorized copying, distribution, modification, or use of this software without express authorization is strictly prohibited.
 
 ## 💬 Support
 
