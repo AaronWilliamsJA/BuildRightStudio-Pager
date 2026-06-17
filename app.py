@@ -134,7 +134,7 @@ async def register(user: User, background_tasks: BackgroundTasks):
         raise HTTPException(status_code=400, detail="User already exists")
     
     password_hash = ph.hash(user.password)
-    email = f"{user.username}@pager.local"
+    email = user.email if user.email else f"{user.username}@pager.local"
     
     cursor.execute(
         "INSERT INTO users (username, password_hash, email, role) VALUES (%s, %s, %s, %s)",
@@ -147,14 +147,18 @@ async def register(user: User, background_tasks: BackgroundTasks):
     # Send welcome email asynchronously
     def send_welcome_email(user_email, username):
         try:
-            resend.Emails.send({
-                "from": "onboarding@resend.dev",
-                "to": user_email,
-                "subject": "Touchdown confirmed, Astronaut.",
-                "html": get_welcome_email_html(username)
-            })
+            if user_email and not user_email.endswith(".local"):
+                response = resend.Emails.send({
+                    "from": "onboarding@resend.dev",
+                    "to": user_email,
+                    "subject": "Welcome to Build Right Studios Pager",
+                    "html": get_welcome_email_html(username)
+                })
+                print(f"Resend email dispatched successfully: {response}")
+            else:
+                print(f"Skipping welcome email: no valid email address provided for {username}")
         except Exception as e:
-            print(f"Failed to send email: {e}")
+            print(f"Failed to send email to {user_email}: {e}")
             
     background_tasks.add_task(send_welcome_email, email, user.username)
     
