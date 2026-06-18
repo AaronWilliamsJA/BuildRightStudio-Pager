@@ -1,9 +1,7 @@
 import React from "react";
 import { 
   RiUserAddLine, 
-  RiUserSharedLine, 
-  RiVolumeUpLine, 
-  RiAlertFill 
+  RiUserSharedLine
 } from "@remixicon/react";
 import { formatTimestamp } from "../utils/helpers";
 
@@ -22,48 +20,56 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
         <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-slate-400">
           {isJoin ? <RiUserAddLine className="h-3 w-3 text-emerald-400" /> : <RiUserSharedLine className="h-3 w-3 text-rose-400" />}
           {message.username} {isJoin ? "joined" : "left"}
-          <span className="opacity-50 ml-1">{timestampStr}</span>
+          <span className="opacity-50 ml-1 font-mono text-[10px]">{timestampStr}</span>
         </span>
       </div>
     );
   }
 
-  // 2. Broadcast / Call Events
+  // 2. Broadcast / Call Events (PagerDuty Inspired Incident Cards)
   if (message.type === "broadcast" || message.type === "call_initiated" || message.type === "call_alert") {
     const isCall = message.type !== "broadcast";
-    const colorClass = isCall ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300";
-    const Icon = isCall ? RiVolumeUpLine : RiAlertFill;
+    const statusColor = isCall ? "border-rose-500/30 bg-rose-500/5 text-rose-300" : "border-amber-500/30 bg-amber-500/5 text-amber-300";
     const title = isCall ? "EMERGENCY CALL" : "BROADCAST ALERT";
     const caller = message.caller || message.sender;
     const isAcknowledged = acknowledgedAlerts && acknowledgedAlerts[message.timestamp];
 
     return (
-      <div style={style} className="px-2 py-2">
-        <div className={`w-full max-w-3xl mx-auto rounded-2xl border ${colorClass} p-4 backdrop-blur-sm`}>
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2 font-semibold text-sm">
-              <Icon className="h-4 w-4" /> {title}
+      <div style={style} className="px-4 py-2">
+        <div className={`w-full max-w-3xl mx-auto rounded-xl border ${statusColor} p-4 bg-slate-950/40 relative overflow-hidden`}>
+          {/* Status glow border */}
+          <div className={`absolute left-0 top-0 bottom-0 w-1.5 ${isCall ? "bg-rose-500" : "bg-amber-500"}`} />
+          
+          <div className="flex items-center justify-between mb-3 pl-2">
+            <div className="flex items-center gap-2">
+              <span className={`text-[10px] font-mono font-black px-2 py-0.5 rounded ${isCall ? "bg-rose-500/20 text-rose-400 border border-rose-500/30" : "bg-amber-500/20 text-amber-400 border border-amber-500/30"} uppercase tracking-wider`}>
+                {title}
+              </span>
+              {isAcknowledged ? (
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2 py-0.5 rounded">
+                  ✓ Acknowledged
+                </span>
+              ) : (
+                <span className={`text-[10px] font-mono font-black uppercase tracking-wider animate-pulse ${isCall ? "bg-rose-500/10 text-rose-400" : "bg-amber-500/10 text-amber-400"} px-2 py-0.5 rounded`}>
+                  ⚠️ Action Required
+                </span>
+              )}
             </div>
-            <span className="text-xs opacity-60">{timestampStr}</span>
+            <span className="text-[10px] font-mono text-slate-500">{timestampStr}</span>
           </div>
-          <p className="text-sm font-medium text-white mb-3">
+
+          <p className="text-sm font-semibold text-white pl-2 mb-3">
             {isCall ? `${caller} triggered a voice alert` : message.content}
           </p>
-          <div className="flex items-center justify-between mt-3">
-            <span className="text-xs opacity-70">From: {message.sender || caller}</span>
-            {isAcknowledged ? (
-              <button 
-                disabled 
-                className="px-4 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 cursor-not-allowed opacity-80"
-              >
-                ✓ Acknowledged
-              </button>
-            ) : (
+
+          <div className="flex items-center justify-between mt-3 pl-2 border-t border-white/5 pt-3">
+            <span className="text-[10px] font-mono text-slate-400">Initiator: {message.sender || caller}</span>
+            {!isAcknowledged && (
               <button 
                 onClick={() => handleAcknowledgeAlert(message)}
-                className="px-4 py-1.5 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 transition cursor-pointer"
+                className="px-3.5 py-1 rounded-lg text-xs font-semibold bg-white text-black hover:bg-slate-200 transition cursor-pointer"
               >
-                Acknowledge
+                Acknowledge Alert
               </button>
             )}
           </div>
@@ -72,29 +78,50 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
     );
   }
 
-  // 3. Normal / DM Messages
+  // 3. Normal / DM Messages (High-Density Professional Stream)
   const isDm = message.type === "dm" || message.type === "dm_sent";
   const role = message.role || "Field Responder";
 
   return (
-    <div style={style} className="px-2 py-2">
-      <div className={`flex flex-col ${isSelf ? "items-end" : "items-start"} max-w-3xl mx-auto w-full`}>
-        <div className="flex items-center gap-2 mb-1 px-1">
-          <span className="text-xs font-medium text-slate-300">{message.sender}</span>
-          {!isSelf && <span className="text-[10px] uppercase tracking-wider text-slate-500">{role}</span>}
-          <span className="text-[10px] text-slate-600 ml-1">{timestampStr}</span>
+    <div style={style} className="px-4 py-2 border-b border-white/[0.03] last:border-b-0 hover:bg-white/[0.01] transition-colors group">
+      <div className="max-w-3xl mx-auto w-full flex flex-col">
+        {/* Header line: Sender, Role, Time */}
+        <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center gap-2">
+            <span 
+              onClick={() => setSelectedUser(message.sender)}
+              className="text-xs font-bold text-slate-200 cursor-pointer hover:text-cyan-400 hover:underline"
+            >
+              {message.sender}
+            </span>
+            <span className="text-[9px] uppercase tracking-wider bg-white/5 border border-white/10 text-slate-400 px-1.5 py-0.5 rounded font-mono">
+              {role}
+            </span>
+            {isDm && (
+              <span className="text-[9px] font-mono text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-1.5 py-0.5 rounded uppercase font-bold">
+                Direct Message {isSelf && " (Sent)"}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] font-mono text-slate-500">{timestampStr}</span>
         </div>
-        <div className={`px-5 py-3.5 rounded-[20px] max-w-[85%] sm:max-w-[75%] text-[15px] leading-relaxed ${
-          isDm 
-            ? (isSelf ? "bg-sky-600 text-white rounded-br-sm" : "bg-sky-950/50 border border-sky-500/30 text-sky-50 rounded-bl-sm")
-            : (isSelf ? "bg-white/10 text-white rounded-br-sm border border-white/5" : "bg-white/5 border border-white/10 text-slate-200 rounded-bl-sm")
-        }`}>
+
+        {/* Message Content */}
+        <div className="text-[14px] leading-relaxed text-slate-300 pl-0.5">
           {message.content}
         </div>
+
+        {/* Action triggers shown on hover */}
         {!isSelf && (
-          <div className="flex gap-3 mt-1.5 px-2 opacity-0 hover:opacity-100 transition-opacity">
-            <button onClick={() => setSelectedUser(message.sender)} className="text-[11px] text-slate-500 hover:text-indigo-400 font-medium">Reply</button>
-            <button onClick={() => {
+          <div className="flex gap-3 mt-2 pl-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+            <button 
+              onClick={() => setSelectedUser(message.sender)} 
+              className="text-[10px] font-mono font-bold text-slate-500 hover:text-cyan-400 uppercase tracking-wider cursor-pointer"
+            >
+              [Reply]
+            </button>
+            <button 
+              onClick={() => {
                 setSelectedUser(message.sender);
                 setTimeout(() => {
                   if (ws) {
@@ -105,8 +132,10 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
                     }));
                   }
                 }, 50);
-              }} className="text-[11px] text-slate-500 hover:text-rose-400 font-medium">
-              Call
+              }} 
+              className="text-[10px] font-mono font-bold text-slate-500 hover:text-rose-400 uppercase tracking-wider cursor-pointer"
+            >
+              [Call]
             </button>
           </div>
         )}
