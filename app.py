@@ -110,6 +110,8 @@ ph = PasswordHasher()
 CORS_ORIGINS_STR = os.getenv("CORS_ORIGINS", "http://localhost:3000,https://dispatch-cjus.vercel.app,https://daddymommyfinger.xyz,https://www.daddymommyfinger.xyz")
 CORS_ORIGINS = [orig.strip() for orig in CORS_ORIGINS_STR.split(",") if orig.strip()]
 
+app.add_middleware(RateLimitMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -117,8 +119,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-app.add_middleware(RateLimitMiddleware)
 
 # In-memory caches for database optimization
 registered_users_cache = None
