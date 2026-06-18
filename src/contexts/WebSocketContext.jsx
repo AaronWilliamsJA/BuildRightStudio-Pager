@@ -21,6 +21,13 @@ export const WebSocketProvider = ({ children }) => {
   const [selectedUser, setSelectedUser] = useState(null);
   const [myStatus, setMyStatus] = useState("available");
   
+  // Connection states: CONNECTING, CONNECTED, AUTHENTICATING, AUTHENTICATED, RECONNECTING, DISCONNECTED
+  const [connState, setConnState] = useState("DISCONNECTED");
+  const transitionTo = useCallback((newState) => {
+    setConnState(newState);
+    console.log(`[WebSocket] State transition: -> ${newState}`);
+  }, []);
+
   // Cooldown & Rate Limiting states
   const [callCooldown, setCallCooldown] = useState(0);
   const [broadcastCooldown, setBroadcastCooldown] = useState(0);
@@ -31,6 +38,7 @@ export const WebSocketProvider = ({ children }) => {
   const reconnectAttemptsRef = useRef(0);
   const reconnectTimeoutRef = useRef(null);
   const heartbeatIntervalRef = useRef(null);
+  const hasShownConnectionErrorRef = useRef(false);
 
   // Keep references to auth token/username for connection retries
   const tokenRef = useRef(null);
@@ -54,12 +62,14 @@ export const WebSocketProvider = ({ children }) => {
       setMyStatus("available");
       setTypingUsers({});
       setAcknowledgedAlerts({});
+      transitionTo("DISCONNECTED");
+      hasShownConnectionErrorRef.current = false;
       
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
       reconnectAttemptsRef.current = 0;
     }
-  }, [auth]);
+  }, [auth, transitionTo]);
 
   // Tick down button cooldowns
   useEffect(() => {
@@ -84,12 +94,14 @@ export const WebSocketProvider = ({ children }) => {
     }
 
     const wsUrl = WS_URL;
+    transitionTo("CONNECTING");
     const socket = new WebSocket(wsUrl);
     wsRef.current = socket;
     setWs(socket);
 
     socket.onopen = () => {
-      reconnectAttemptsRef.current = 0;
+      transitionTo("CONNECTED");
+      transitionTo("AUTHENTICATING");
       socket.send(JSON.stringify({ token }));
 
       // Setup Heartbeat system (Ping every 30s)
@@ -108,7 +120,11 @@ export const WebSocketProvider = ({ children }) => {
         // Handle heartbeats silently
         if (msg.type === "pong") return;
 
-        if (msg.type === "active_users") {
+        if (msg.type === "authenticated") {
+          transitionTo("AUTHENTICATED");
+          reconnectAttemptsRef.current = 0;
+          hasShownConnectionErrorRef.current = false;
+        } else if (msg.type === "active_users") {
           setActiveUsers(msg.users);
         } else if (msg.type === "user_join" || msg.type === "user_left") {
           setMessages((prev) => [...prev, msg]);
@@ -197,22 +213,40 @@ export const WebSocketProvider = ({ children }) => {
       
       // If manually closed or token is gone, don't auto-reconnect
       if (event.wasClean || !tokenRef.current) {
+        transitionTo("DISCONNECTED");
         return;
       }
 
       // Reconnection with backoff retry
-      const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 16000);
+      const attempt = reconnectAttemptsRef.current;
+      if (attempt >= 10) {
+        transitionTo("DISCONNECTED");
+        if (!hasShownConnectionErrorRef.current) {
+          addToast("error", "Connection Failed", "Unable to connect to server. Please try again later.", "RiAlertFill");
+          hasShownConnectionErrorRef.current = true;
+        }
+        return;
+      }
+
+      // Calculate exponential backoff up to 30 seconds
+      const delay = Math.min(1000 * Math.pow(2, attempt), 30000);
       reconnectAttemptsRef.current += 1;
       
+      transitionTo("RECONNECTING");
+      console.log(`[WebSocket] Reconnect attempt ${attempt + 1} scheduled in ${delay}ms`);
+
       reconnectTimeoutRef.current = setTimeout(() => {
         connectWebSocket(tokenRef.current, usernameRef.current);
       }, delay);
     };
 
     socket.onerror = () => {
-      addToast("error", "Connection Error", "WebSocket connection error occurred");
+      if (!hasShownConnectionErrorRef.current) {
+        addToast("error", "Connection Error", "WebSocket connection error occurred", "RiAlertFill");
+        hasShownConnectionErrorRef.current = true;
+      }
     };
-  }, [addToast]);
+  }, [addToast, transitionTo]);
 
   // Handle actions
   const handleSendMessage = useCallback((inputVal) => {
@@ -333,6 +367,7 @@ export const WebSocketProvider = ({ children }) => {
         wsRef,
         acknowledgedAlerts,
         handleAcknowledgeAlert,
+        connState,
       }}
     >
       {children}

@@ -1,8 +1,10 @@
 from fastapi import FastAPI, WebSocket, HTTPException, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 import json
+from audit_logger import log_audit_event
+from rate_limiter import RateLimitMiddleware, messages_limiter, emergency_alerts_limiter, broadcast_alerts_limiter
 import jwt
 import asyncio
 from typing import Dict, Set, Optional
@@ -62,22 +64,35 @@ if os.getenv("ENV") == "production":
 app = FastAPI()
 
 # Secrets Validation
+REQUIRED_ENV_VARS = [
+    "DATABASE_URL",
+    "SECRET_KEY",
+    "RESEND_API_KEY",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "ADMIN_CODE"
+]
+
+missing_vars = [var for var in REQUIRED_ENV_VARS if not os.environ.get(var)]
+if missing_vars:
+    logger.critical(f"Critical environment variables are missing! Startup aborted. Missing: {', '.join(missing_vars)}")
+    raise RuntimeError(f"Missing critical environment variables: {', '.join(missing_vars)}")
+
 SECRET_KEY = os.environ.get("SECRET_KEY")
 DATABASE_URL = os.environ.get("DATABASE_URL")
-
-if not SECRET_KEY:
-    logger.critical("SECRET_KEY environment variable is missing! Startup aborted.")
-    raise RuntimeError("Missing SECRET_KEY environment variable")
-
-if not DATABASE_URL:
-    logger.critical("DATABASE_URL environment variable is missing! Startup aborted.")
-    raise RuntimeError("Missing DATABASE_URL environment variable")
-
-ALGORITHM = "HS256"
 RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 ADMIN_CODE = os.getenv("ADMIN_CODE")
+
+ALGORITHM = "HS256"
+
+# Metrics Tracking
+START_TIME = time.time()
+messages_sent_today = 0
+alerts_sent_today = 0
+failed_logins = 0
+current_date_str = datetime.now().date().isoformat()
 
 resend.api_key = RESEND_API_KEY
 
@@ -102,6 +117,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(RateLimitMiddleware)
 
 # In-memory caches for database optimization
 registered_users_cache = None
@@ -175,6 +192,19 @@ def init_db():
                     username TEXT PRIMARY KEY,
                     attempts INTEGER DEFAULT 0,
                     lockout_until TIMESTAMP
+                )
+            ''')
+
+            # Create audit_logs table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id SERIAL PRIMARY KEY,
+                    user_id TEXT,
+                    username TEXT,
+                    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    ip_address TEXT,
+                    action TEXT NOT NULL,
+                    details TEXT
                 )
             ''')
 
@@ -402,6 +432,9 @@ async def register(user: User, request: Request, background_tasks: BackgroundTas
     ip_address = request.client.host if request.client else None
     record_session(user.username, user_agent, ip_address)
     
+    # Log Audit Event
+    log_audit_event(user.username, "Registration", ip_address, f"Local user registered as role: {user.role}")
+    
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -411,8 +444,9 @@ async def register(user: User, request: Request, background_tasks: BackgroundTas
     }
 
 @app.get("/verify", response_class=HTMLResponse)
-async def verify_email(token: str):
+async def verify_email(token: str, request: Request):
     logger.info("Email verification requested")
+    ip_address = request.client.host if request.client else None
     with pool.connection() as conn:
         with conn.cursor() as cursor:
             cursor.execute("SELECT username FROM users WHERE verification_token = %s", (token,))
@@ -420,11 +454,13 @@ async def verify_email(token: str):
             
             if not row:
                 logger.warning("Email verification failed: token not found")
+                log_audit_event(None, "Email Verification Failed", ip_address, f"Invalid token used: {token}")
                 return "<h1>Invalid or expired verification link.</h1>"
                 
             username = row["username"]
             cursor.execute("UPDATE users SET is_verified = TRUE, verification_token = NULL WHERE username = %s", (username,))
             logger.info(f"User {username} successfully verified email")
+            log_audit_event(username, "Email Verified", ip_address, "User email verification completed successfully")
             
     return f"""
     <html>
@@ -458,6 +494,7 @@ async def google_login(req: GoogleLoginRequest, request: Request, background_tas
         raise HTTPException(status_code=400, detail="Google token does not contain email")
         
     name = idinfo.get('name', email.split('@')[0])
+    is_new_registration = False
     
     with pool.connection() as conn:
         with conn.cursor() as cursor:
@@ -466,6 +503,7 @@ async def google_login(req: GoogleLoginRequest, request: Request, background_tas
             user = cursor.fetchone()
             
             if not user:
+                is_new_registration = True
                 # 2. Check if username exists (resolve clashes)
                 cursor.execute("SELECT * FROM users WHERE username = %s", (name,))
                 if cursor.fetchone():
@@ -512,6 +550,11 @@ async def google_login(req: GoogleLoginRequest, request: Request, background_tas
     ip_address = request.client.host if request.client else None
     record_session(username, user_agent, ip_address)
     
+    if is_new_registration:
+        log_audit_event(username, "Registration", ip_address, "User registered via Google OAuth")
+    else:
+        log_audit_event(username, "Login", ip_address, "User logged in via Google OAuth")
+        
     return Token(
         access_token=access_token, 
         token_type="bearer", 
@@ -523,12 +566,14 @@ async def google_login(req: GoogleLoginRequest, request: Request, background_tas
 @app.post("/login", response_model=Token)
 async def login(user: User, request: Request):
     logger.info(f"Login attempt for user: {user.username}")
+    ip_address = request.client.host if request.client else None
     
     # Check rate limiting / lockout
     lockout_until = check_login_lockout(user.username)
     if lockout_until:
         retry_after = int((lockout_until - datetime.utcnow()).total_seconds())
         logger.warning(f"Login rejected: user {user.username} is locked out")
+        log_audit_event(user.username, "Failed Login", ip_address, f"Rejected login: locked out for {retry_after}s")
         raise HTTPException(
             status_code=429, 
             detail=f"Too many failed login attempts. Please try again in {retry_after} seconds."
@@ -540,16 +585,22 @@ async def login(user: User, request: Request):
             row = cursor.fetchone()
             
     if not row:
+        global failed_logins
+        failed_logins += 1
         record_failed_login(user.username)
+        log_audit_event(user.username, "Failed Login", ip_address, f"User {user.username} not found")
         raise HTTPException(status_code=401, detail="Invalid credentials")
         
     if not row.get("is_verified", True):
+        log_audit_event(user.username, "Failed Login", ip_address, "Attempted login on unverified account")
         raise HTTPException(status_code=403, detail="Please check your email to verify your account first.")
         
     try:
         ph.verify(row["password_hash"], user.password)
     except VerifyMismatchError:
+        failed_logins += 1
         record_failed_login(user.username)
+        log_audit_event(user.username, "Failed Login", ip_address, "Incorrect password provided")
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
     record_successful_login(user.username)
@@ -562,8 +613,9 @@ async def login(user: User, request: Request):
     
     # Record device session
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
     record_session(user.username, user_agent, ip_address)
+    
+    log_audit_event(user.username, "Login", ip_address, "Successful local credentials login")
     
     return {
         "access_token": access_token,
@@ -663,8 +715,9 @@ class ResetPasswordRequest(BaseModel):
     new_password: str
 
 @app.post("/auth/reset-password")
-async def reset_password(req: ResetPasswordRequest):
+async def reset_password(req: ResetPasswordRequest, request: Request):
     logger.info("Password reset submission requested")
+    ip_address = request.client.host if request.client else None
     
     # Password Strength Validation
     pwd = req.new_password
@@ -676,6 +729,7 @@ async def reset_password(req: ResetPasswordRequest):
             cursor.execute("SELECT username FROM users WHERE verification_token = %s", (req.token,))
             row = cursor.fetchone()
             if not row:
+                log_audit_event(None, "Password Change Failed", ip_address, f"Invalid token used: {req.token}")
                 raise HTTPException(status_code=400, detail="Invalid or expired reset token")
                 
             username = row["username"]
@@ -684,6 +738,7 @@ async def reset_password(req: ResetPasswordRequest):
             # Revoke all previous refresh tokens
             cursor.execute("DELETE FROM refresh_tokens WHERE username = %s", (username,))
             logger.info(f"Password reset successfully completed for user {username}")
+            log_audit_event(username, "Password Change", ip_address, "User reset password successfully via token")
             
     return {"message": "Password updated successfully. Please log in with your new password."}
 
@@ -721,22 +776,50 @@ async def health_check():
         with pool.connection() as conn:
             with conn.cursor() as cursor:
                 cursor.execute("SELECT 1")
-        return {
-            "status": "healthy", 
-            "database": "connected", 
-            "timestamp": datetime.utcnow().isoformat()
-        }
+        db_status = "connected"
     except Exception as e:
-        logger.error(f"Health check failed: {e}")
-        raise HTTPException(
-            status_code=500, 
-            detail={"status": "unhealthy", "error": str(e)}
-        )
+        logger.error(f"Health check database error: {e}")
+        db_status = "disconnected"
+        
+    return {
+        "status": "healthy" if db_status == "connected" else "unhealthy",
+        "database": db_status,
+        "websocket": "running",
+        "email": "ready" if RESEND_API_KEY else "not_configured",
+        "timestamp": datetime.utcnow().isoformat()
+    }
+
+@app.get("/metrics")
+async def metrics_endpoint():
+    """Return runtime performance and synchronization metrics"""
+    global messages_sent_today, alerts_sent_today, failed_logins, current_date_str
+    
+    # Check date reset
+    today_str = date.today().isoformat()
+    if today_str != current_date_str:
+        messages_sent_today = 0
+        alerts_sent_today = 0
+        failed_logins = 0
+        current_date_str = today_str
+        
+    active_users = len(active_connections)
+    active_ws = sum(len(s) for s in active_connections.values())
+    uptime = time.time() - START_TIME
+    
+    return {
+        "active_users": active_users,
+        "active_websocket_connections": active_ws,
+        "messages_sent_today": messages_sent_today,
+        "alerts_sent_today": alerts_sent_today,
+        "failed_logins": failed_logins,
+        "system_uptime_seconds": round(uptime, 2)
+    }
 
 # ==================== WebSocket ====================
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     username = None
+    ip_address = websocket.client.host if websocket.client else None
     try:
         await websocket.accept()
         
@@ -751,11 +834,16 @@ async def websocket_endpoint(websocket: WebSocket):
             await websocket.close()
             return
         
+        # Explicit successful authentication frame
+        await websocket.send_json({"type": "authenticated", "username": username})
+        
         # Register connection
         if username not in active_connections:
             active_connections[username] = set()
         active_connections[username].add(websocket)
         active_statuses[username] = "available"
+        
+        log_audit_event(username, "Login", ip_address, "WebSocket connection established and authenticated")
         
         # Notify others of user join
         await broadcast({
@@ -780,22 +868,59 @@ async def websocket_endpoint(websocket: WebSocket):
         })
         
         # Listen for messages
-        last_messages = []
         while True:
             data = await websocket.receive_text()
             msg = json.loads(data)
             
             msg_type = msg.get("type")
-            if msg_type != "typing":
-                now = time.time()
-                last_messages = [t for t in last_messages if now - t < 3.0]
-                if len(last_messages) >= 6:
-                    await websocket.send_json({
-                        "type": "error",
-                        "message": "Rate limit exceeded. Please slow down."
-                    })
+            
+            # WebSocket Rate Limiting
+            if msg_type in ("channel_msg", "dm"):
+                if not messages_limiter.is_allowed(username):
+                    log_audit_event(username, "Rate Limit Violation", ip_address, f"Message rate limit exceeded for user: {username}")
+                    await websocket.send_json({"type": "error", "message": "Rate limit exceeded for messages. Limit is 30/minute."})
                     continue
-                last_messages.append(now)
+                # Increment messages sent today
+                global messages_sent_today, current_date_str
+                today_str = date.today().isoformat()
+                if today_str != current_date_str:
+                    messages_sent_today = 0
+                    current_date_str = today_str
+                messages_sent_today += 1
+                
+                # Check for dispatch resolution
+                content = msg.get("content", "")
+                if "Acknowledged" in content:
+                    log_audit_event(username, "Dispatch Resolution", ip_address, f"Alert acknowledged: {content}")
+
+            elif msg_type == "call_alert":
+                if not emergency_alerts_limiter.is_allowed(username):
+                    log_audit_event(username, "Rate Limit Violation", ip_address, f"Emergency alert rate limit exceeded for user: {username}")
+                    await websocket.send_json({"type": "error", "message": "Rate limit exceeded for emergency calls. Limit is 5/minute."})
+                    continue
+                # Increment alerts metrics
+                global alerts_sent_today
+                alerts_sent_today += 1
+                
+                # Log Alert & Dispatch Creation
+                targets = msg.get("targets", [])
+                log_audit_event(username, "Dispatch Creation", ip_address, f"Emergency call dispatch initiated targeting: {', '.join(targets)}")
+                log_audit_event(username, "Alert Creation", ip_address, f"Emergency call alert triggered by {username}")
+
+            elif msg_type == "broadcast":
+                if not broadcast_alerts_limiter.is_allowed(username):
+                    log_audit_event(username, "Rate Limit Violation", ip_address, f"Broadcast rate limit exceeded for user: {username}")
+                    await websocket.send_json({"type": "error", "message": "Rate limit exceeded for broadcasts. Limit is 3/10 minutes."})
+                    continue
+                # Increment alerts metrics
+                alerts_sent_today += 1
+                
+                # Log Alert Creation
+                log_audit_event(username, "Alert Creation", ip_address, "Broadcast emergency alert triggered")
+
+            elif msg_type == "ping":
+                await websocket.send_json({"type": "pong"})
+                continue
 
             msg["timestamp"] = datetime.now().isoformat()
             
@@ -888,8 +1013,6 @@ async def websocket_endpoint(websocket: WebSocket):
                     "username": username,
                     "typing": is_typing
                 })
-            elif msg["type"] == "ping":
-                await websocket.send_json({"type": "pong"})
     
     except Exception as e:
         logger.error(f"WebSocket error for user {username}: {e}")
@@ -903,6 +1026,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     if username in active_statuses:
                         del active_statuses[username]
             
+                    log_audit_event(username, "Logout", ip_address, "WebSocket connection closed (User Logout)")
                     await broadcast({
                         "type": "user_left",
                         "username": username,

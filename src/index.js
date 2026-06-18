@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import PagerApp from "./PagerApp";
 import "./index.css";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 import { GoogleOAuthProvider } from '@react-oauth/google';
 
@@ -33,9 +34,11 @@ if (!googleClientId) {
 } else {
   root.render(
     <React.StrictMode>
-      <GoogleOAuthProvider clientId={googleClientId}>
-        <PagerApp />
-      </GoogleOAuthProvider>
+      <ErrorBoundary>
+        <GoogleOAuthProvider clientId={googleClientId}>
+          <PagerApp />
+        </GoogleOAuthProvider>
+      </ErrorBoundary>
     </React.StrictMode>
   );
 }
