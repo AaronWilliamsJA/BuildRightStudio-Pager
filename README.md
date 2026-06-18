@@ -1,334 +1,192 @@
-# 📡 Pager App - Discord-like Real-time Alert System
+# 📡 Build Right Studios Pager — Enterprise Dispatch & On-Call Dashboard
 
-A professional on-call pager/alert system built with React, FastAPI, and Electron. Connect your team across multiple devices with real-time messaging, call alerts, and broadcast notifications.
+[![License](https://img.shields.io/badge/license-Proprietary-rose)](LICENSE)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/React-20232A?style=flat&logo=react&logoColor=61DAFB)](https://react.dev)
+[![Electron](https://img.shields.io/badge/Electron-47848F?style=flat&logo=electron&logoColor=white)](https://www.electronjs.org)
+[![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=flat&logo=supabase&logoColor=white)](https://supabase.com)
+[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-06B6D4?style=flat&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 
-## ✨ Features
+Build Right Studios Pager is a high-performance, low-latency, desktop-class enterprise dispatch and emergency alert system. Built with a robust **FastAPI** backend, **Supabase PostgreSQL** pool, **React** split dashboard, and **Electron** wrapper, the platform coordinates field units in real-time with sub-100ms message delivery.
 
-- **Global Channel** - Real-time messaging visible to all connected users
-- **Direct Messages** - Private 1-to-1 conversations with alert sounds
-- **Call Alerts** - Urgent notifications with red highlight and sound
-- **Broadcast Alerts** - Emergency notifications in yellow to all users
-- **User Presence** - See who's online in real-time
-- **Multi-Device** - Connect from desktop, web, or multiple machines
-- **WebSocket** - Sub-100ms latency real-time delivery
-- **JWT Auth** - Secure token-based authentication
-- **Argon2id Hashing** - Industry-standard secure password hashing
-- **Supabase Persistence** - Persistent storage via Supabase PostgreSQL
-- **Email Notifications** - Automated welcome emails via Resend API
+---
+
+## 🌟 Architectural Features
+
+### 1. Dual-Scope Split UI Dashboard
+- **Operator Profile & Status Controls**: Dedicated operator navigation sidebar with dynamic status modifiers (`Available`, `Busy`, `Do Not Disturb`).
+- **Live Responder Roster**: Permanent sidebar feed displaying active operators, roles, and status beacons. Click a node to coordinate private DMs.
+- **Incident Terminal Feed**: Right-side high-density log with docked voice call triggers, system broadcasts, and incident input terminals.
+- **WebSocket Heartbeat Indicator**: Blinking neon green, yellow, or red status dot indicating live sync state (`CONNECTED`, `SYNCING`, `DISCONNECTED`).
+
+### 2. Presence & Session Management (Priority 1 & 2)
+- **Tab Session Deduplication**: Restricts duplicate active WS sockets. Utilizes client-lived `sessionId` (sessionStorage) and `deviceId` (localStorage) handshakes to evict older connections with WS code `1008` (Policy Violation).
+- **Ghost Socket Pruning**: Monitors WebSocket connection read loops under a 45-second `asyncio.wait_for` timeout, forcefully garbage collecting dead sockets if heartbeats cease.
+- **Starlette CORS Preflight Patch**: Intercepts preflight `OPTIONS` requests first via optimized middleware ordering, resolving 400 Bad Request blocker bugs.
+
+### 3. Supervisor Control Console
+- **Production Scorecard**: Displays calculated readiness percentiles evaluating DB pools, rate limits, mail queues, and JWT layers.
+- **Command Controls**: Evict and ban active sessions, alter roles, and manage broadcast transmissions.
+- **Security Audit Logger**: Feed tracking administrative changes, login attempts, and command actions with IP and metadata tracking.
+
+### 4. Real-Time Public Status Page (`/status`)
+- **Unauthenticated Bypass**: Directly accessible at `/status` path, bypassing the login portal without generating active WebSocket session overhead.
+- **Live Diagnostics Grid**: Service indicators mapping API, PostgreSQL DB, WebSockets, and Resend mail gateway connectivity.
+- **System resource meters**: Native progress bar diagnostics for Host CPU, RAM, and Disk space with automated 5-second polling cycles.
+
+---
 
 ## 🏗 System Architecture
 
 ```
-Desktop/Web Clients (React + Electron)
-        ↓
-    WebSocket
-        ↓
-    FastAPI Backend (Python)
-        ↓
-  Supabase PostgreSQL (via psycopg v3)
+                 [ CLIENT LAYER ]
+    +-----------------------------------------+
+    |  Desktop App (Electron) | Web Client    |
+    +-----------------------------------------+
+             ↓                         ↓
+         (HTTP API)               (WebSockets)
+             ↓                         ↓
+    +-----------------------------------------+
+    |          FastAPI Application            |  ← [Rate Limits / CORS Middlewares]
+    +-----------------------------------------+
+       ↓                  ↓                ↓
+  [Supabase DB]    [Resend Mailer]   [System Proc Diagnostics]
 ```
+
+---
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Python 3.9+**
-- **Node.js 14+** (for Electron/React)
-- **pip** (Python package manager)
+- **Python 3.10+**
+- **Node.js 18+**
 - **npm** or **yarn**
 
-### 1️⃣ Backend Setup
+### 1️⃣ Backend Configuration & Launch
 
-```bash
-# Install Python dependencies
-pip install -r requirements.txt
+1. **Setup Environment Variables**
+   Create a `.env` file in the root directory:
+   ```env
+   SECRET_KEY=your-jwt-signing-secret
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_KEY=your-supabase-service-key
+   RESEND_API_KEY=re_your_resend_api_key
+   CORS_ORIGINS=http://localhost:3000,https://dispatch-cjus.onrender.com,https://daddymommyfinger.xyz
+   ```
 
-# Start the server
-python app.py
-```
+2. **Install Python Dependencies**
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-**Backend runs on:** `http://localhost:8000`
+3. **Start the FastAPI Server**
+   ```bash
+   python app.py
+   ```
+   *The server initializes on:* `http://localhost:8000`
 
-**API Endpoints:**
-- `POST /register` - Create new user
-- `POST /login` - Login and get JWT token
-- `GET /users` - List all users
-- `GET /messages` - Get channel history
-- `WebSocket /ws` - Real-time connection
+### 2️⃣ Frontend Setup & Electron Launch
 
-### 2️⃣ Frontend Setup (in another terminal)
+1. **Install Dependencies**
+   ```bash
+   npm install
+   ```
 
-```bash
-# Install Node dependencies
-npm install
+2. **Launch React and Electron Developers Workspace**
+   ```bash
+   npm run dev
+   ```
+   *The web console loads on:* `http://localhost:3000`
 
-# Start React dev server + Electron
-npm run dev
-```
+---
 
-**Frontend runs on:** `http://localhost:3000`
+## 🔒 Security & Performance Compliance
 
-### 3️⃣ Login
+- **Argon2id Hashing**: Password hashing compliant with OWASP guidelines.
+- **Rate-Limiting Middleware**: Slide-window rate limiting on critical routes (e.g., login, register) returning `429 Too Many Requests`.
+- **Audit Logs Feed**: Comprehensive logging of authorization attempts, role edits, and sessions terminations.
+- **Session Pooling**: Connects database instances using Supabase Transaction Pooler over port `5432` to bypass serverless/container network resource limits.
 
-Use one of the default accounts:
+---
 
-| Username | Password   |
-|----------|-----------|
-| admin    | admin123  |
-| user1    | pass123   |
+## 🗄 JSON WebSocket Payload Protocols
 
-Or **Register** a new account in the app.
+### Client → Server Transmissions
 
-## 📁 Project Structure
-
-```
-pager-app/
-├── app.py                 # FastAPI backend (port 8000)
-├── PagerApp.jsx          # React frontend component
-├── main.js               # Electron main process
-├── package.json          # Node dependencies & scripts
-├── requirements.txt      # Python dependencies
-├── README.md             # This file
-├── .gitignore           # Git ignore rules
-└── FLOWCHART.md         # System flowchart (optional)
-```
-
-## 🎮 How to Use
-
-### Global Channel
-1. Type a message in the input box
-2. Click **Send** or press Enter
-3. **Everyone** connected sees the message instantly
-4. Messages persist for the current session
-
-### Direct Message
-1. Click a user in the sidebar (green dot = online)
-2. Type your message
-3. Click **Send**
-4. **Only that user** gets notified with a sound
-5. Message appears only in the DM channel
-
-### Call Alert
-1. Select a user in the sidebar
-2. Click **Call [username]** button
-3. RED alert with sound goes to that user
-4. Click without selecting user for general call alert
-
-### Broadcast Alert
-1. Click **Broadcast** button
-2. YELLOW emergency alert goes to **everyone**
-3. All users hear alert sound
-4. Great for server down / critical incidents
-
-## 🔒 Authentication & Security
-
-- **JWT Tokens** - Secure session management (7-day expiry)
-- **Password Hashing** - Secure password storage using Argon2id (`argon2-cffi`)
-- **WebSocket Auth** - Token sent on connection
-- **CORS Enabled** - Cross-origin requests allowed
-- **Resend Integration** - Sends styled welcome emails to registered users
-
-### Database Setup
-
-The backend connects to a persistent **Supabase PostgreSQL** database using `psycopg` (v3). It connects through the session pooler (`aws-1-ap-south-1.pooler.supabase.com:5432`) to bypass IPv6 limitations on Render.
-
-## ⚙️ Configuration
-
-### Change Backend Port
-
-**In `app.py` (last line):**
-```python
-uvicorn.run(app, host="0.0.0.0", port=8080)  # Change 8000 to 8080
-```
-
-**Also update `PagerApp.jsx`:**
-```javascript
-fetch("http://localhost:8080/users")  // All fetch calls
-const wsUrl = `ws://localhost:8080/ws`;  // WebSocket URL
-```
-
-### Change Secret Key
-
-**In `app.py`:**
-```python
-SECRET_KEY = "your-super-secret-key-here"
-```
-
-### Customize UI Colors
-
-Edit Tailwind classes in `PagerApp.jsx`:
-- Background: `bg-gray-900` → `bg-slate-900`
-- Accent: `indigo-600` → `blue-600`
-- Call color: `red-600` → `orange-600`
-
-## 🗄 Message Format
-
-### Global Channel Message
+#### Channel/Broadcast Message
 ```json
 {
   "type": "channel_msg",
-  "sender": "aaron",
-  "content": "New deployment ready",
-  "timestamp": "2024-06-14T14:32:00"
+  "content": "Database migration completed successfully."
 }
 ```
 
-### Direct Message
+#### Private Direct Message (DM)
 ```json
 {
   "type": "dm",
-  "sender": "aaron",
-  "target": "user1",
-  "content": "Can you review the PR?",
-  "timestamp": "2024-06-14T14:32:00"
+  "target": "field_unit_a",
+  "content": "Awaiting status validation at checkpoint."
 }
 ```
 
-### Call Alert
+#### Emergency Call Alert
 ```json
 {
   "type": "call_alert",
-  "sender": "aaron",
-  "targets": ["user1", "user2"],
-  "content": "Emergency on-call needed",
-  "timestamp": "2024-06-14T14:32:00"
+  "targets": ["field_unit_b"],
+  "content": "Emergency dispatch requested."
 }
 ```
 
-### Broadcast Alert
+### Server → Client Dispatches
+
+#### Authenticated Frame
 ```json
 {
-  "type": "broadcast",
-  "sender": "aaron",
-  "content": "DATABASE IS DOWN - ALL HANDS ON DECK",
-  "timestamp": "2024-06-14T14:32:00"
+  "type": "authenticated",
+  "username": "supervisor_aaron"
 }
 ```
 
-## 📊 WebSocket Events
+#### Active Roster Update
+```json
+{
+  "type": "active_users",
+  "users": [
+    { "username": "aaron", "role": "Supervisor", "status": "available" },
+    { "username": "user1", "role": "Field Responder", "status": "busy" }
+  ]
+}
+```
 
-### Client → Server
-```
-{ "type": "channel_msg", "content": "..." }
-{ "type": "dm", "target": "user1", "content": "..." }
-{ "type": "call_alert", "targets": ["user1"], "content": "..." }
-{ "type": "broadcast", "content": "..." }
-```
-
-### Server → Client
-```
-{ "type": "channel_msg", "sender": "...", "content": "...", "timestamp": "..." }
-{ "type": "active_users", "users": ["user1", "user2", ...] }
-{ "type": "user_join", "username": "user1", "timestamp": "..." }
-{ "type": "user_left", "username": "user1", "timestamp": "..." }
-{ "type": "call_alert", "sender": "...", "targets": [...], "content": "..." }
-{ "type": "broadcast", "sender": "...", "content": "...", "timestamp": "..." }
-```
+---
 
 ## 🚢 Production Deployment
 
-### Backend (Python)
-
-**Using Gunicorn + Uvicorn:**
+### Backend (Gunicorn + Uvicorn)
 ```bash
-pip install gunicorn
 gunicorn app:app --workers 4 --worker-class uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
 ```
 
-**Using Docker:**
-```dockerfile
-FROM python:3.11-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-COPY app.py .
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-### Frontend (Electron)
-
-**Build distributable:**
+### Frontend (Electron Build)
+Compile optimized native system binaries:
 ```bash
+# Build native installer (.exe, .dmg, .AppImage)
 npm run build
 ```
 
-Creates executables in `/dist/`:
-- Windows: `.exe`
-- Mac: `.dmg`
-- Linux: `.AppImage`
+---
 
-### Environment Variables
+## 🤝 Support & Contribution
 
-Create `.env` file:
-```
-SECRET_KEY=your-production-secret-key
-BACKEND_URL=https://api.your-domain.com
-WEBSOCKET_URL=wss://api.your-domain.com/ws
-```
-
-## 🐛 Troubleshooting
-
-### WebSocket connection fails
-- ✅ Ensure backend is running (`python app.py`)
-- ✅ Check backend is on `localhost:8000`
-- ✅ Verify firewall isn't blocking port 8000
-- ✅ Check browser console for errors
-
-### Sound not playing
-- ✅ Check browser audio permissions
-- ✅ Ensure speakers are not muted
-- ✅ Check Web Audio API is supported
-
-### "Invalid token" error
-- ✅ Clear browser storage and re-login
-- ✅ Backend may have restarted (invalidates old tokens)
-- ✅ Check SECRET_KEY is consistent
-
-### Messages not appearing
-- ✅ Verify WebSocket connected (green in sidebar)
-- ✅ Check user is online
-- ✅ For DM, ensure target user is online
-
-### Electron app won't start
-- ✅ Ensure React dev server is running first
-- ✅ Try `npm install` to reinstall dependencies
-- ✅ Check Node.js version with `node --version`
-
-## 📈 Future Enhancements
-
-- [ ] Database persistence (PostgreSQL/MongoDB)
-- [ ] Message encryption (TLS/SSL)
-- [ ] File sharing
-- [ ] Video/audio calls
-- [ ] User profiles with avatars
-- [ ] Message reactions/emojis
-- [ ] Create custom channels
-- [ ] Typing indicators
-- [ ] Message search
-- [ ] Scheduled announcements
-- [ ] Message history export
-- [ ] Push notifications
-- [ ] Mobile apps (iOS/Android)
-
-## 🤝 Contributing
-
-Feel free to fork and submit PRs for improvements!
-
-## 📝 License
-
-Proprietary License - Copyright (c) 2026 Build Right Studios. All rights reserved. 
-
-Unauthorized copying, distribution, modification, or use of this software without express authorization is strictly prohibited.
-
-## 💬 Support
-
-For issues or questions:
-1. Check the troubleshooting section above
-2. Check the console for error messages
-3. Verify all services are running
-4. Create an issue with details
+For bugs, database issues, or active server coordination metrics:
+1. Review the local `c:\Users\Igaar\.gemini\antigravity\brain\` task logs.
+2. Check the Supervisor Control Console's **Chronological Security Feed**.
+3. Verify that your environment CORS origins align with the client domain.
 
 ---
 
 **Built with ❤️ for teams that need instant alerts**
 
-Happy paging! 📡
+*Copyright (c) 2026 Build Right Studios. All rights reserved.*
