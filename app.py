@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, HTTPException, Depends
+from fastapi import FastAPI, WebSocket, HTTPException, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from datetime import datetime, timedelta
@@ -8,6 +8,22 @@ import asyncio
 from typing import Dict, Set, Optional
 import uvicorn
 import os
+def load_env_file(filepath=".env"):
+    if os.path.exists(filepath):
+        with open(filepath, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if "=" in line:
+                    key, val = line.split("=", 1)
+                    key = key.strip()
+                    val = val.strip()
+                    if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+                        val = val[1:-1]
+                    os.environ[key] = val
+
+load_env_file()
 import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -676,7 +692,7 @@ async def get_users():
     return {"users": get_all_users()}
 
 @app.get("/messages")
-async def get_messages(limit: int = Field(50, ge=1, le=100), before_id: Optional[int] = None):
+async def get_messages(limit: int = Query(50, ge=1, le=100), before_id: Optional[int] = None):
     """Get recent channel messages with keyset pagination"""
     with pool.connection() as conn:
         with conn.cursor() as cursor:
