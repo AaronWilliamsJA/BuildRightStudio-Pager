@@ -1,16 +1,18 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { 
   Shield, Activity, Users, FileText, Settings, 
   ShieldAlert, CheckCircle, XCircle, ArrowRight, RefreshCw,
   Cpu, Server, HardDrive, Database, Mail, Terminal
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
+import { useWebSocket } from "../hooks/useWebSocket";
 import { GlassCard } from "../components/GlassCard";
 import { BACKEND_URL } from "../utils/constants";
 import { cn } from "../utils/helpers";
 
 export const AdminDashboard = () => {
   const { auth, addToast } = useAuth();
+  const { activeUsers, messages, lastSessionUpdate } = useWebSocket();
   const [activeTab, setActiveTab] = useState("overview"); // overview, sessions, users, logs, settings
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -28,6 +30,46 @@ export const AdminDashboard = () => {
   });
 
   const [broadcastMessage, setBroadcastMessage] = useState("");
+
+  // Real-time metrics synchronization
+  const [realtimeStats, setRealtimeStats] = useState({
+    messages_sent_today: 0,
+    alerts_sent_today: 0,
+  });
+
+  useEffect(() => {
+    if (stats) {
+      setRealtimeStats({
+        messages_sent_today: stats.messages_sent_today,
+        alerts_sent_today: stats.alerts_sent_today,
+      });
+    }
+  }, [stats]);
+
+  const lastMessageLengthRef = useRef(messages.length);
+  useEffect(() => {
+    if (messages.length > lastMessageLengthRef.current) {
+      const newMessages = messages.slice(lastMessageLengthRef.current);
+      let msgInc = 0;
+      let alertInc = 0;
+      newMessages.forEach((m) => {
+        if (m.type === "channel_msg" || m.type === "dm" || m.type === "dm_sent") {
+          msgInc++;
+        } else if (m.type === "call_alert" || m.type === "call_initiated" || m.type === "broadcast") {
+          alertInc++;
+        }
+      });
+      if (msgInc > 0 || alertInc > 0) {
+        setRealtimeStats((prev) => ({
+          messages_sent_today: prev.messages_sent_today + msgInc,
+          alerts_sent_today: prev.alerts_sent_today + alertInc,
+        }));
+      }
+    }
+    lastMessageLengthRef.current = messages.length;
+  }, [messages]);
+
+
 
   // Fetch Stats (real-time poll)
   const fetchStats = useCallback(async () => {
@@ -117,6 +159,11 @@ export const AdminDashboard = () => {
     return () => clearInterval(interval);
   }, [fetchStats]);
 
+  // Instantly fetch stats when activeUsers or session connections update
+  useEffect(() => {
+    fetchStats();
+  }, [activeUsers, lastSessionUpdate, fetchStats]);
+
   // Actions
   const handleRoleChange = async (targetUser, newRole) => {
     if (!auth?.access_token) return;
@@ -171,7 +218,7 @@ export const AdminDashboard = () => {
     }
   };
 
-  const handleTerminateSession = async (targetUser) => {
+  const handleTerminateSession = async (targetUser, sessionId = null, connectionId = null) => {
     if (!auth?.access_token) return;
     setActionLoading(true);
     try {
@@ -181,11 +228,15 @@ export const AdminDashboard = () => {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${auth.access_token}`
         },
-        body: JSON.stringify({ username: targetUser })
+        body: JSON.stringify({ 
+          username: targetUser,
+          session_id: sessionId,
+          connection_id: connectionId
+        })
       });
       const data = await res.json();
       if (res.ok) {
-        addToast("success", "Sessions Terminated", data.message);
+        addToast("success", "Session Terminated", data.message);
         fetchStats();
       } else {
         addToast("error", "Termination Failed", data.detail || "Error occurred");
@@ -344,9 +395,9 @@ export const AdminDashboard = () => {
               {/* Telemetry Metrics Row */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
-                  { label: "Active Field Units", value: stats.active_users, desc: "Synchronized nodes" },
-                  { label: "Alerts Dispatched Today", value: stats.alerts_sent_today, desc: "Voice & Broadcast" },
-                  { label: "Messages Exchanged", value: stats.messages_sent_today, desc: "Global & DMs" },
+                  { label: "Active Field Units", value: activeUsers.length, desc: "Synchronized nodes" },
+                  { label: "Alerts Dispatched Today", value: realtimeStats.alerts_sent_today, desc: "Voice & Broadcast" },
+                  { label: "Messages Exchanged", value: realtimeStats.messages_sent_today, desc: "Global & DMs" },
                   { label: "System Uptime", value: `${Math.round(stats.system_uptime_seconds / 3600)}h`, desc: "Continuous monitoring" }
                 ].map((stat, idx) => (
                   <div key={idx} className="bg-white/5 border border-white/5 rounded-2xl p-4">
@@ -552,8 +603,8 @@ export const AdminDashboard = () => {
                     {[
                       { label: "Active WebSocket Connections", value: stats.active_websocket_connections },
                       { label: "Failed Auth Logs", value: stats.failed_logins },
-                      { label: "Daily Message Flow", value: stats.messages_sent_today },
-                      { label: "Daily Alert Triggers", value: stats.alerts_sent_today },
+                      { label: "Daily Message Flow", value: realtimeStats.messages_sent_today },
+                      { label: "Daily Alert Triggers", value: realtimeStats.alerts_sent_today },
                       { label: "Email Worker Status", value: stats.health?.email_queue === "idle" ? "Idle" : "Processing" }
                     ].map((item, idx) => (
                       <div key={idx} className="flex justify-between items-center text-xs py-1.5 border-b border-white/5 last:border-b-0">
@@ -592,7 +643,7 @@ export const AdminDashboard = () => {
                           <td className="py-3 text-slate-400 max-w-[150px] truncate" title={sess.user_agent}>{sess.user_agent}</td>
                           <td className="py-3 text-right space-x-2 whitespace-nowrap">
                             <button
-                              onClick={() => handleTerminateSession(sess.username)}
+                              onClick={() => handleTerminateSession(sess.username, sess.session_id, sess.connection_id)}
                               disabled={actionLoading}
                               className="px-2.5 py-1.5 rounded-lg border border-rose-500/20 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 font-semibold text-[10px] tracking-wide transition cursor-pointer"
                             >

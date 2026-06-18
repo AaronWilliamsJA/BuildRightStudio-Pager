@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { 
@@ -9,7 +10,8 @@ import {
   BottomGradient 
 } from "../components/AnimatedLogin";
 
-export const LoginPage = ({ setView }) => {
+export const LoginPage = () => {
+  const navigate = useNavigate();
   const {
     loginData,
     setLoginData,
@@ -19,6 +21,10 @@ export const LoginPage = ({ setView }) => {
     handleLocalSubmit,
     setIsRegistering
   } = useAuth();
+
+  useEffect(() => {
+    setIsRegistering(false);
+  }, [setIsRegistering]);
 
   return (
     <div
@@ -135,7 +141,7 @@ export const LoginPage = ({ setView }) => {
                   onClick={() => {
                     setIsRegistering(true);
                     setLoginData({ username: "", password: "", confirmPassword: "", email: "", role: "Field Responder", admin_code: "" });
-                    setView("register");
+                    navigate("/register");
                   }}
                   className="font-medium text-cyan-300 hover:text-cyan-200 outline-none text-left"
                 >

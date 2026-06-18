@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { LogOut, Shield, MessageSquare, Activity, Settings, Menu, X } from "lucide-react";
+import { LogOut, Shield, MessageSquare, Activity, Settings, Menu, X, RefreshCw } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { useNotifications } from "../hooks/useNotifications";
 import { usePresence } from "../hooks/usePresence";
 import { useDispatch } from "../hooks/useDispatch";
 import { useResize } from "../hooks/useResize";
 import { useWebSocket } from "../hooks/useWebSocket";
+import { useNavigate } from "react-router-dom";
 import { MessageList } from "../components/MessageList";
 import { AlertPanel } from "../components/AlertPanel";
 import { DispatchPanel } from "../components/DispatchPanel";
@@ -14,7 +15,8 @@ import { STATUS_COLORS } from "../utils/constants";
 import { AdminDashboard } from "./AdminDashboard";
 import { SettingsPage } from "./SettingsPage";
 
-export const DispatchPage = ({ setView }) => {
+export const DispatchPage = () => {
+  const navigate = useNavigate();
   const { auth, handleLogout } = useAuth();
   const { toasts } = useNotifications();
   const { connState } = useWebSocket();
@@ -49,6 +51,13 @@ export const DispatchPage = ({ setView }) => {
   const typingTimeoutRef = useRef(null);
   const [isTypingSent, setIsTypingSent] = useState(false);
   const [containerRef, { width, height }] = useResize();
+  const [hasConnectedOnce, setHasConnectedOnce] = useState(false);
+
+  useEffect(() => {
+    if (connState === "AUTHENTICATED") {
+      setHasConnectedOnce(true);
+    }
+  }, [connState]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -138,6 +147,23 @@ export const DispatchPage = ({ setView }) => {
 
   const activeUsersCount = activeUsers ? activeUsers.length : 0;
   const showDashboardIcon = auth && isAdminRole(auth.role);
+
+  if (!hasConnectedOnce && (connState === "CONNECTING" || connState === "AUTHENTICATING")) {
+    return (
+      <div 
+        className="min-h-screen flex flex-col items-center justify-center font-light text-white relative w-full"
+        style={{ background: "radial-gradient(ellipse at top left, rgba(56,189,248,0.06) 0%, transparent 45%), radial-gradient(ellipse at bottom right, rgba(99,102,241,0.08) 0%, transparent 50%), #020617" }}
+      >
+        <div className="flex flex-col items-center gap-4 text-center">
+          <RefreshCw className="h-10 w-10 text-cyan-400 animate-spin" />
+          <h2 className="text-xl font-bold tracking-tight text-white mt-2">Synchronizing Dispatch Terminal</h2>
+          <p className="text-slate-400 text-xs max-w-xs leading-relaxed">
+            Connecting to secure WebSocket gateways and loading incident registries...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative min-h-screen bg-[#09090b] text-white flex overflow-hidden font-sans w-full">
@@ -326,7 +352,10 @@ export const DispatchPage = ({ setView }) => {
 
             {/* Logout */}
             <button
-              onClick={() => handleLogout(wsRef, null, setSelectedUser, setView, null, null, null, typingTimeoutRef)}
+              onClick={() => {
+                handleLogout(wsRef, null, setSelectedUser, null, null, null, null, typingTimeoutRef);
+                navigate("/login");
+              }}
               className="text-slate-400 hover:text-white transition p-1.5 rounded-lg hover:bg-white/5"
               title="Logout"
             >

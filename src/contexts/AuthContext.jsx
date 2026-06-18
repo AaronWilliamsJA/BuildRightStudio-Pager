@@ -6,9 +6,28 @@ import { fetchUsers } from "../services/userService";
 export const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [auth, setAuth] = useState(null);
+  const [auth, setAuth] = useState(() => {
+    const saved = localStorage.getItem("brs_auth");
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  });
   const [toasts, setToasts] = useState([]);
   const [users, setUsers] = useState([]);
+
+  // Persist session
+  useEffect(() => {
+    if (auth) {
+      localStorage.setItem("brs_auth", JSON.stringify(auth));
+    } else {
+      localStorage.removeItem("brs_auth");
+    }
+  }, [auth]);
 
   const addToast = useCallback((type, title, description, iconName = "RiAlertFill", duration = 5000) => {
     const id = Date.now() + Math.random().toString();

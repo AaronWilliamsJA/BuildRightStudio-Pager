@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { getPasswordStrength } from "../utils/validators";
@@ -10,7 +11,8 @@ import {
   BottomGradient 
 } from "../components/AnimatedLogin";
 
-export const RegisterPage = ({ setView }) => {
+export const RegisterPage = () => {
+  const navigate = useNavigate();
   const {
     loginData,
     setLoginData,
@@ -22,6 +24,10 @@ export const RegisterPage = ({ setView }) => {
     handleLocalSubmit,
     setIsRegistering
   } = useAuth();
+
+  useEffect(() => {
+    setIsRegistering(true);
+  }, [setIsRegistering]);
 
   return (
     <div
@@ -64,7 +70,7 @@ export const RegisterPage = ({ setView }) => {
                     onClick={() => {
                       setRegistrationPending(false);
                       setIsRegistering(false);
-                      setView("login");
+                      navigate("/login");
                     }}
                     className="relative group/btn mt-5 inline-flex w-full items-center justify-center rounded-md bg-gradient-to-br from-zinc-900 to-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-[0px_1px_0px_0px_#3f3f46_inset,0px_-1px_0px_0px_#3f3f46_inset] outline-none hover:cursor-pointer"
                   >
@@ -217,7 +223,7 @@ export const RegisterPage = ({ setView }) => {
                       onClick={() => {
                         setIsRegistering(false);
                         setLoginData({ username: "", password: "", confirmPassword: "", email: "", role: "Field Responder", admin_code: "" });
-                        setView("login");
+                        navigate("/login");
                       }}
                       className="font-medium text-cyan-300 hover:text-cyan-200 outline-none text-left"
                     >

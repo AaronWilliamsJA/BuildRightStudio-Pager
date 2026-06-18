@@ -257,8 +257,9 @@ def get_all_users() -> list:
                 registered_users_cache = [row["username"] for row in cursor.fetchall()]
     return registered_users_cache
 active_connections: Dict[str, Set[WebSocket]] = {}  # {username: {websockets}}
-active_statuses: Dict[str, str] = {}  # {username: status}
 active_connections_meta: Dict[str, list] = {}  # {username: [{"ip": ip, "user_agent": ua, "connected_at": iso_str}]}
+active_statuses: Dict[str, str] = {}  # {username: status}
+pending_disconnects: Dict[str, asyncio.Task] = {}  # {username: Task}
 
 # ==================== Models ====================
 class User(BaseModel):
@@ -820,6 +821,8 @@ class BanRequest(BaseModel):
 
 class TerminateRequest(BaseModel):
     username: str
+    session_id: Optional[str] = None
+    connection_id: Optional[str] = None
 
 class SystemSettingsRequest(BaseModel):
     daily_digest_enabled: bool
@@ -1034,13 +1037,31 @@ async def set_user_ban(req: BanRequest, request: Request, current_user: str = De
 async def terminate_user_session(req: TerminateRequest, request: Request, current_user: str = Depends(get_current_admin)):
     ip_address = request.client.host if request.client else None
     target_username = req.username
+    target_session = req.session_id
+    target_connection = req.connection_id
     
-    log_audit_event(current_user, "Session Termination", ip_address, f"Forced websocket connection termination for user: {target_username}")
+    details = f"Forced websocket connection termination for user: {target_username}"
+    if target_session:
+        details += f", session: {target_session}"
+    if target_connection:
+        details += f", connection: {target_connection}"
+        
+    log_audit_event(current_user, "Session Termination", ip_address, details)
     
     terminated_count = 0
     if target_username in active_connections:
-        sockets = list(active_connections[target_username])
-        for ws in sockets:
+        target_websockets = []
+        if target_session or target_connection:
+            if target_username in active_connections_meta:
+                for sess in active_connections_meta[target_username]:
+                    match_session = not target_session or sess.get("session_id") == target_session
+                    match_conn = not target_connection or sess.get("connection_id") == target_connection
+                    if match_session and match_conn:
+                        target_websockets.append(sess["websocket"])
+        else:
+            target_websockets = list(active_connections[target_username])
+            
+        for ws in target_websockets:
             try:
                 await ws.send_json({"type": "error", "message": "Your active session has been terminated by an administrator"})
                 await ws.close(code=1008, reason="Session terminated by administrator")
@@ -1048,7 +1069,7 @@ async def terminate_user_session(req: TerminateRequest, request: Request, curren
             except Exception:
                 pass
                 
-    return {"message": f"Terminated {terminated_count} active WebSocket sessions for user {target_username}"}
+    return {"message": f"Successfully terminated {terminated_count} session(s) for user {target_username}"}
 
 @app.get("/admin/audit-logs")
 async def get_admin_audit_logs(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0), current_user: str = Depends(get_current_admin)):
@@ -1205,6 +1226,9 @@ async def metrics_endpoint():
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     username = None
+    client_session_id = "default_session"
+    client_device_id = "default_device"
+    connection_id = "default_connection"
     ip_address = websocket.client.host if websocket.client else None
     try:
         await websocket.accept()
@@ -1245,11 +1269,28 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.send_json({"type": "authenticated", "username": username})
         
         # Register connection
-        is_new_login = (username not in active_connections or len(active_connections[username]) == 0)
+        if username in pending_disconnects:
+            logger.info(f"Cancelling pending disconnect task for user {username} (reconnected)")
+            pending_disconnects[username].cancel()
+            del pending_disconnects[username]
+            is_new_login = False
+        else:
+            is_new_login = (username not in active_connections or len(active_connections[username]) == 0)
         if username not in active_connections:
             active_connections[username] = set()
         active_connections[username].add(websocket)
         active_statuses[username] = "available"
+        
+        # Broadcast session update for admin real-time metrics
+        await broadcast({
+            "type": "session_update",
+            "username": username,
+            "action": "connected",
+            "session_id": client_session_id,
+            "device_id": client_device_id,
+            "connection_id": connection_id,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        })
         
         user_agent = websocket.headers.get("user-agent", "Unknown")
         connected_at = datetime.now(timezone.utc).isoformat()
@@ -1447,12 +1488,20 @@ async def websocket_endpoint(websocket: WebSocket):
     
     finally:
         if username:
+            # Broadcast session update for admin real-time metrics
+            await broadcast({
+                "type": "session_update",
+                "username": username,
+                "action": "disconnected",
+                "session_id": client_session_id,
+                "device_id": client_device_id,
+                "connection_id": connection_id,
+                "timestamp": datetime.now(timezone.utc).isoformat()
+            })
+            
             if username in active_connections:
                 active_connections[username].discard(websocket)
-                if not active_connections[username]:
-                    del active_connections[username]
-                    if username in active_statuses:
-                        del active_statuses[username]
+                
             if username in active_connections_meta:
                 active_connections_meta[username] = [
                     m for m in active_connections_meta[username]
@@ -1460,13 +1509,35 @@ async def websocket_endpoint(websocket: WebSocket):
                 ]
                 if not active_connections_meta[username]:
                     del active_connections_meta[username]
-            
-                    log_audit_event(username, "Logout", ip_address, "WebSocket connection closed (User Logout)")
-                    await broadcast({
-                        "type": "user_left",
-                        "username": username,
-                        "timestamp": datetime.now(timezone.utc).isoformat()
-                    })
+                    
+                    # Schedule delayed disconnect check to handle page refresh without offline flicker
+                    async def delayed_disconnect(user_to_clean, ip_to_log):
+                        try:
+                            await asyncio.sleep(4.0) # 4 seconds debounce
+                            if user_to_clean not in active_connections or len(active_connections[user_to_clean]) == 0:
+                                if user_to_clean in active_connections:
+                                    del active_connections[user_to_clean]
+                                if user_to_clean in active_statuses:
+                                    del active_statuses[user_to_clean]
+                                    
+                                log_audit_event(user_to_clean, "Logout", ip_to_log, "WebSocket connection closed (User Logout)")
+                                await broadcast({
+                                    "type": "user_left",
+                                    "username": user_to_clean,
+                                    "timestamp": datetime.now(timezone.utc).isoformat()
+                                })
+                        except asyncio.CancelledError:
+                            pass
+                        finally:
+                            if user_to_clean in pending_disconnects:
+                                del pending_disconnects[user_to_clean]
+
+                    # Cancel any existing pending disconnect for this user first
+                    if username in pending_disconnects:
+                        pending_disconnects[username].cancel()
+                    
+                    task = asyncio.create_task(delayed_disconnect(username, ip_address))
+                    pending_disconnects[username] = task
 
 async def broadcast(message: dict):
     """Send message to all connected users"""

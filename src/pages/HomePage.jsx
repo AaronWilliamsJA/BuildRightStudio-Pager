@@ -1,9 +1,13 @@
-import React from "react";
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Home, BookOpen, Users } from "lucide-react";
 import { NavBar } from "../components/NavBar";
 import { PixelHero } from "../components/PixelHero";
 
-export const HomePage = ({ view, setView }) => {
+export const HomePage = () => {
+  const navigate = useNavigate();
+  const [internalTab, setInternalTab] = useState("home");
+  
   const navItems = [
     { name: "Home", view: "home", icon: Home },
     { name: "Docs", view: "docs", icon: BookOpen },
@@ -12,7 +16,7 @@ export const HomePage = ({ view, setView }) => {
 
   let content = null;
 
-  if (view === "home") {
+  if (internalTab === "home") {
     content = (
       <PixelHero
         word1="Build Right Studios"
@@ -20,10 +24,10 @@ export const HomePage = ({ view, setView }) => {
         description="Interfaces with refined motion. Real-time dispatcher page system and team emergency alerts."
         primaryCta="Go to Login"
         primaryCtaMobile="Login"
-        onPrimaryClick={() => setView("login")}
+        onPrimaryClick={() => navigate("/login")}
       />
     );
-  } else if (view === "docs") {
+  } else if (internalTab === "docs") {
     content = (
       <div
         className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32 bg-slate-950"
@@ -145,7 +149,7 @@ export const HomePage = ({ view, setView }) => {
         </div>
       </div>
     );
-  } else if (view === "about") {
+  } else if (internalTab === "about") {
     content = (
       <div
         className="min-h-screen flex items-center justify-center font-light relative overflow-hidden w-full px-4 py-24 sm:py-32"
@@ -209,7 +213,7 @@ export const HomePage = ({ view, setView }) => {
 
   return (
     <div className="relative min-h-screen w-full bg-slate-950">
-      <NavBar items={navItems} activeTab={view} onTabChange={setView} />
+      <NavBar items={navItems} activeTab={internalTab} onTabChange={setInternalTab} />
       {content}
     </div>
   );
