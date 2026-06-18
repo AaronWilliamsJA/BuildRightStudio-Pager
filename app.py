@@ -268,6 +268,10 @@ class User(BaseModel):
     role: str = Field("Field Responder", max_length=50)
     admin_code: Optional[str] = Field(None, max_length=100)
 
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_\-]+$")
+    password: str = Field(..., min_length=8, max_length=128)
+
 class Token(BaseModel):
     access_token: str
     token_type: str
@@ -600,7 +604,7 @@ async def google_login(req: GoogleLoginRequest, request: Request, background_tas
     )
 
 @app.post("/login", response_model=Token)
-async def login(user: User, request: Request):
+async def login(user: LoginRequest, request: Request):
     logger.info(f"Login attempt for user: {user.username}")
     ip_address = request.client.host if request.client else None
     
