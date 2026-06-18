@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, ArrowLeft } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { getPasswordStrength } from "../utils/validators";
 import { 
@@ -34,6 +34,16 @@ export const RegisterPage = () => {
       className="min-h-screen flex font-light relative w-full"
       style={{ background: "radial-gradient(ellipse at top left, rgba(56,189,248,0.06) 0%, transparent 45%), radial-gradient(ellipse at bottom right, rgba(99,102,241,0.08) 0%, transparent 50%), #020617" }}
     >
+      {/* Return to Home button */}
+      <div className="absolute top-6 left-6 md:left-12 z-50">
+        <button
+          onClick={() => navigate("/")}
+          className="flex items-center gap-2 bg-slate-950/40 border border-white/10 hover:border-cyan-400/30 backdrop-blur-lg py-2 px-4 rounded-full shadow-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-cyan-300 transition-all cursor-pointer group select-none"
+        >
+          <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition-transform" />
+          <span>Return to Home</span>
+        </button>
+      </div>
       <section className="flex w-full max-lg:justify-center min-h-screen">
         {/* Left Side – Orbit Animation */}
         <span className="flex flex-col justify-center w-1/2 max-lg:hidden relative overflow-hidden">
