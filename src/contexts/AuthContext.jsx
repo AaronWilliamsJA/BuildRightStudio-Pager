@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from "react";
+import React, { createContext, useState, useEffect, useCallback } from "react";
 import { useGoogleLogin } from "@react-oauth/google";
 import { login, register, loginWithGoogleToken } from "../services/authService";
 import { fetchUsers } from "../services/userService";
@@ -10,13 +10,13 @@ export const AuthProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
   const [users, setUsers] = useState([]);
 
-  const addToast = (type, title, description, iconName = "RiAlertFill", duration = 5000) => {
+  const addToast = useCallback((type, title, description, iconName = "RiAlertFill", duration = 5000) => {
     const id = Date.now() + Math.random().toString();
     setToasts((prev) => [...prev, { id, type, title, description, iconName }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, duration);
-  };
+  }, []);
   const [loginData, setLoginData] = useState({
     username: "",
     password: "",
