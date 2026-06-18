@@ -1,6 +1,6 @@
 @echo off
 echo.
-echo 🚀 Starting Pager App...
+echo  Starting Pager App...
 echo.
 
 REM Check Python
@@ -21,9 +21,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo ✅ Python found: 
+echo Python found: 
 python --version
-echo ✅ Node found:
+echo  Node found:
 node --version
 echo.
 
@@ -46,7 +46,7 @@ if errorlevel 1 (
 
 echo.
 echo ==========================================
-echo ✅ Setup complete!
+echo  Setup complete!
 echo ==========================================
 echo.
 echo To start the app:

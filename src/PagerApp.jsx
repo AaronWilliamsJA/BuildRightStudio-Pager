@@ -5,6 +5,7 @@ import { Bell, Phone, LogOut, Users, Eye, EyeOff, ArrowRight, Home, BookOpen, Sh
 import { cn } from "./lib/utils";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./components/ui/alert-1";
 import { AnimatedInput, BoxReveal, LoginRipple, DispatchOrbitDisplay, BottomGradient } from "./components/AnimatedLogin";
+import { List } from "react-window";
 
 import { 
   RiAlertFill, 
@@ -398,7 +399,112 @@ const STATUS_COLORS = {
   dnd: "bg-rose-500",
 };
 
+// Hook for dynamic element resizing observer
+function useResize(ref) {
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver((entries) => {
+      if (!entries || entries.length === 0) return;
+      const { width, height } = entries[0].contentRect;
+      setDimensions({ width, height });
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return dimensions;
+}
 
+// Static memoized Row renderer component for message feed virtualization
+const Row = React.memo(({ index, style, messages, username, setSelectedUser, ws }) => {
+  const message = messages[index];
+  if (!message) return null;
+  const isSelf = message.sender === username || message.caller === username;
+  const timestampStr = new Date(message.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  // 1. User Join/Left Events
+  if (message.type === "user_join" || message.type === "user_left") {
+    const isJoin = message.type === "user_join";
+    return (
+      <div style={style} className="flex justify-center py-2">
+        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-slate-400">
+          {isJoin ? <RiUserAddLine className="h-3 w-3 text-emerald-400" /> : <RiUserSharedLine className="h-3 w-3 text-rose-400" />}
+          {message.username} {isJoin ? "joined" : "left"}
+          <span className="opacity-50 ml-1">{timestampStr}</span>
+        </span>
+      </div>
+    );
+  }
+
+  // 2. Broadcast / Call Events
+  if (message.type === "broadcast" || message.type === "call_initiated" || message.type === "call_alert") {
+    const isCall = message.type !== "broadcast";
+    const colorClass = isCall ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300";
+    const Icon = isCall ? RiVolumeUpLine : RiAlertFill;
+    const title = isCall ? "EMERGENCY CALL" : "BROADCAST ALERT";
+    const caller = message.caller || message.sender;
+
+    return (
+      <div style={style} className="px-2 py-2">
+        <div className={`w-full max-w-3xl mx-auto rounded-2xl border ${colorClass} p-4 backdrop-blur-sm`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2 font-semibold text-sm">
+              <Icon className="h-4 w-4" /> {title}
+            </div>
+            <span className="text-xs opacity-60">{timestampStr}</span>
+          </div>
+          <p className="text-sm font-medium text-white mb-3">
+            {isCall ? `${caller} triggered a voice alert` : message.content}
+          </p>
+          <div className="flex items-center justify-between mt-3">
+            <span className="text-xs opacity-70">From: {message.sender || caller}</span>
+            <button className="px-4 py-1.5 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 transition">
+              Acknowledge
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Normal / DM Messages
+  const isDm = message.type === "dm" || message.type === "dm_sent";
+  const role = message.role || "Field Responder";
+
+  return (
+    <div style={style} className="px-2 py-2">
+      <div className={`flex flex-col ${isSelf ? "items-end" : "items-start"} max-w-3xl mx-auto w-full`}>
+        <div className="flex items-center gap-2 mb-1 px-1">
+          <span className="text-xs font-medium text-slate-300">{message.sender}</span>
+          {!isSelf && <span className="text-[10px] uppercase tracking-wider text-slate-500">{role}</span>}
+          <span className="text-[10px] text-slate-600 ml-1">{timestampStr}</span>
+        </div>
+        <div className={`px-5 py-3.5 rounded-[20px] max-w-[85%] sm:max-w-[75%] text-[15px] leading-relaxed ${
+          isDm 
+            ? (isSelf ? "bg-sky-600 text-white rounded-br-sm" : "bg-sky-950/50 border border-sky-500/30 text-sky-50 rounded-bl-sm")
+            : (isSelf ? "bg-white/10 text-white rounded-br-sm border border-white/5" : "bg-white/5 border border-white/10 text-slate-200 rounded-bl-sm")
+        }`}>
+          {message.content}
+        </div>
+        {!isSelf && (
+          <div className="flex gap-3 mt-1.5 px-2 opacity-0 hover:opacity-100 transition-opacity">
+            <button onClick={() => setSelectedUser(message.sender)} className="text-[11px] text-slate-500 hover:text-indigo-400 font-medium">Reply</button>
+            <button onClick={() => {
+                setSelectedUser(message.sender);
+                setTimeout(() => {
+                  if (ws) ws.send(JSON.stringify({ type: "call_alert", targets: [message.sender], content: `Calling ${message.sender}` }));
+                }, 50);
+              }} className="text-[11px] text-slate-500 hover:text-rose-400 font-medium">
+              Call
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+});
+
+Row.displayName = "MessageRow";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || "https://dispatch-cjus.onrender.com";
 const WS_URL = process.env.REACT_APP_WS_URL || (BACKEND_URL.startsWith("https") ? BACKEND_URL.replace("https://", "wss://") + "/ws" : BACKEND_URL.replace("http://", "ws://") + "/ws");
@@ -418,7 +524,9 @@ export default function PagerApp() {
   const [registrationPending, setRegistrationPending] = useState(false);
   const [registrationUsername, setRegistrationUsername] = useState(null);
   const [activeUsers, setActiveUsers] = useState([]);
-  const messagesEndRef = useRef(null);
+  const listRef = useRef(null);
+  const containerRef = useRef(null);
+  const { width, height } = useResize(containerRef);
   const [view, setView] = useState("home");
   const [toasts, setToasts] = useState([]);
   const wsRef = useRef(null);
@@ -463,8 +571,25 @@ export default function PagerApp() {
       .catch((e) => console.error("Failed to fetch users:", e));
   }, []);
 
+  const getRowHeight = useCallback((index, rowProps) => {
+    const { messages } = rowProps;
+    const message = messages[index];
+    if (!message) return 80;
+    if (message.type === "user_join" || message.type === "user_left") {
+      return 55;
+    }
+    if (message.type === "broadcast" || message.type === "call_initiated" || message.type === "call_alert") {
+      return 180;
+    }
+    const text = message.content || "";
+    const lines = Math.ceil(text.length / 55) || 1;
+    return 65 + lines * 22;
+  }, []);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messages.length > 0 && listRef.current) {
+      listRef.current.scrollToRow({ index: messages.length - 1, align: "end" });
+    }
   }, [messages]);
 
   const handleLogin = async (e) => {
@@ -1276,91 +1401,23 @@ export default function PagerApp() {
               <p className="text-slate-400">Type a message, select a user, or trigger an alert to begin.</p>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto px-2 py-6 space-y-4 pr-4 custom-scrollbar">
-              {messages.map((message, idx) => {
-                const isSelf = message.sender === auth.username || message.caller === auth.username;
-                const timestampStr = new Date(message.timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-                // 1. User Join/Left Events
-                if (message.type === "user_join" || message.type === "user_left") {
-                  const isJoin = message.type === "user_join";
-                  return (
-                    <div key={`msg-${idx}`} className="flex justify-center my-4">
-                      <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-slate-400">
-                        {isJoin ? <RiUserAddLine className="h-3 w-3 text-emerald-400" /> : <RiUserSharedLine className="h-3 w-3 text-rose-400" />}
-                        {message.username} {isJoin ? "joined" : "left"}
-                        <span className="opacity-50 ml-1">{timestampStr}</span>
-                      </span>
-                    </div>
-                  );
-                }
-
-                // 2. Broadcast / Call Events
-                if (message.type === "broadcast" || message.type === "call_initiated" || message.type === "call_alert") {
-                  const isCall = message.type !== "broadcast";
-                  const colorClass = isCall ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300";
-                  const Icon = isCall ? RiVolumeUpLine : RiAlertFill;
-                  const title = isCall ? "EMERGENCY CALL" : "BROADCAST ALERT";
-                  const caller = message.caller || message.sender;
-
-                  return (
-                    <div key={`msg-${idx}`} className={`w-full max-w-3xl mx-auto rounded-2xl border ${colorClass} p-4 backdrop-blur-sm`}>
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2 font-semibold text-sm">
-                          <Icon className="h-4 w-4" /> {title}
-                        </div>
-                        <span className="text-xs opacity-60">{timestampStr}</span>
-                      </div>
-                      <p className="text-sm font-medium text-white mb-3">
-                        {isCall ? `${caller} triggered a voice alert` : message.content}
-                      </p>
-                      <div className="flex items-center justify-between mt-3">
-                        <span className="text-xs opacity-70">From: {message.sender || caller}</span>
-                        <button className={`px-4 py-1.5 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 transition`}>
-                          Acknowledge
-                        </button>
-                      </div>
-                    </div>
-                  );
-                }
-
-                // 3. Normal / DM Messages
-                // eslint-disable-next-line no-unused-vars
-                const isIncoming = message.type === "dm";
-                const isDm = message.type === "dm" || message.type === "dm_sent";
-                const role = message.role || "Field Responder";
-
-                return (
-                  <div key={`msg-${idx}`} className={`flex flex-col ${isSelf ? "items-end" : "items-start"} max-w-3xl mx-auto w-full`}>
-                    <div className="flex items-center gap-2 mb-1 px-1">
-                      <span className="text-xs font-medium text-slate-300">{message.sender}</span>
-                      {!isSelf && <span className="text-[10px] uppercase tracking-wider text-slate-500">{role}</span>}
-                      <span className="text-[10px] text-slate-600 ml-1">{timestampStr}</span>
-                    </div>
-                    <div className={`px-5 py-3.5 rounded-[20px] max-w-[85%] sm:max-w-[75%] text-[15px] leading-relaxed ${
-                      isDm 
-                        ? (isSelf ? "bg-sky-600 text-white rounded-br-sm" : "bg-sky-950/50 border border-sky-500/30 text-sky-50 rounded-bl-sm")
-                        : (isSelf ? "bg-white/10 text-white rounded-br-sm border border-white/5" : "bg-white/5 border border-white/10 text-slate-200 rounded-bl-sm")
-                    }`}>
-                      {message.content}
-                    </div>
-                    {!isSelf && (
-                      <div className="flex gap-3 mt-1.5 px-2 opacity-0 hover:opacity-100 transition-opacity">
-                        <button onClick={() => setSelectedUser(message.sender)} className="text-[11px] text-slate-500 hover:text-indigo-400 font-medium">Reply</button>
-                        <button onClick={() => {
-                            setSelectedUser(message.sender);
-                            setTimeout(() => {
-                              if (ws) ws.send(JSON.stringify({ type: "call_alert", targets: [message.sender], content: `Calling ${message.sender}` }));
-                            }, 50);
-                          }} className="text-[11px] text-slate-500 hover:text-rose-400 font-medium">
-                          Call
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              <div ref={messagesEndRef} />
+            <div ref={containerRef} className="flex-1 w-full h-full min-h-0 relative px-2 py-6 pr-4">
+              {height > 0 && (
+                <List
+                  listRef={listRef}
+                  style={{ height: height - 48, width }}
+                  rowCount={messages.length}
+                  rowHeight={getRowHeight}
+                  rowComponent={Row}
+                  rowProps={{
+                    messages,
+                    username: auth.username,
+                    setSelectedUser,
+                    ws,
+                  }}
+                  className="custom-scrollbar"
+                />
+              )}
             </div>
           )}
         </main>
