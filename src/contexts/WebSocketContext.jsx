@@ -24,6 +24,7 @@ export const WebSocketProvider = ({ children }) => {
   // Cooldown & Rate Limiting states
   const [callCooldown, setCallCooldown] = useState(0);
   const [broadcastCooldown, setBroadcastCooldown] = useState(0);
+  const [acknowledgedAlerts, setAcknowledgedAlerts] = useState({});
   const lastSentTimesRef = useRef([]);
 
   const wsRef = useRef(null);
@@ -52,6 +53,7 @@ export const WebSocketProvider = ({ children }) => {
       setSelectedUser(null);
       setMyStatus("available");
       setTypingUsers({});
+      setAcknowledgedAlerts({});
       
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
@@ -267,6 +269,33 @@ export const WebSocketProvider = ({ children }) => {
     }
   }, []);
 
+  const handleAcknowledgeAlert = useCallback((message) => {
+    if (!message || !message.timestamp) return;
+    
+    setAcknowledgedAlerts((prev) => ({
+      ...prev,
+      [message.timestamp]: true,
+    }));
+
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      const isCall = message.type !== "broadcast";
+      const senderVal = message.caller || message.sender;
+      
+      if (isCall) {
+        wsRef.current.send(JSON.stringify({
+          type: "dm",
+          target: senderVal,
+          content: `👍 Acknowledged call alert from ${senderVal}`
+        }));
+      } else {
+        wsRef.current.send(JSON.stringify({
+          type: "channel_msg",
+          content: `📢 Acknowledged broadcast alert: "${message.content}"`
+        }));
+      }
+    }
+  }, []);
+
   // Automatic connection trigger on auth status change
   useEffect(() => {
     if (auth) {
@@ -302,6 +331,8 @@ export const WebSocketProvider = ({ children }) => {
         handleStatusChange,
         sendTypingNotification,
         wsRef,
+        acknowledgedAlerts,
+        handleAcknowledgeAlert,
       }}
     >
       {children}

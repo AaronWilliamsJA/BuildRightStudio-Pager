@@ -10,7 +10,9 @@ export const MessageList = React.memo(({
   username,
   setSelectedUser,
   ws,
-  getRowHeight
+  getRowHeight,
+  acknowledgedAlerts,
+  handleAcknowledgeAlert
 }) => {
   return (
     <List
@@ -24,6 +26,8 @@ export const MessageList = React.memo(({
         username,
         setSelectedUser,
         ws,
+        acknowledgedAlerts,
+        handleAcknowledgeAlert
       }}
       className="custom-scrollbar"
     />

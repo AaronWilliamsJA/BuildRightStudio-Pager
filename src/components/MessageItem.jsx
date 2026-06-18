@@ -7,7 +7,7 @@ import {
 } from "@remixicon/react";
 import { formatTimestamp } from "../utils/helpers";
 
-export const MessageItem = React.memo(({ index, style, messages, username, setSelectedUser, ws }) => {
+export const MessageItem = React.memo(({ index, style, messages, username, setSelectedUser, ws, acknowledgedAlerts, handleAcknowledgeAlert }) => {
   const message = messages[index];
   if (!message) return null;
 
@@ -35,6 +35,7 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
     const Icon = isCall ? RiVolumeUpLine : RiAlertFill;
     const title = isCall ? "EMERGENCY CALL" : "BROADCAST ALERT";
     const caller = message.caller || message.sender;
+    const isAcknowledged = acknowledgedAlerts && acknowledgedAlerts[message.timestamp];
 
     return (
       <div style={style} className="px-2 py-2">
@@ -50,9 +51,21 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
           </p>
           <div className="flex items-center justify-between mt-3">
             <span className="text-xs opacity-70">From: {message.sender || caller}</span>
-            <button className="px-4 py-1.5 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 transition">
-              Acknowledge
-            </button>
+            {isAcknowledged ? (
+              <button 
+                disabled 
+                className="px-4 py-1.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 cursor-not-allowed opacity-80"
+              >
+                ✓ Acknowledged
+              </button>
+            ) : (
+              <button 
+                onClick={() => handleAcknowledgeAlert(message)}
+                className="px-4 py-1.5 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 transition cursor-pointer"
+              >
+                Acknowledge
+              </button>
+            )}
           </div>
         </div>
       </div>

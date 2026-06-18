@@ -35,7 +35,9 @@ export const DispatchPage = ({ setView }) => {
     selectedUser,
     setSelectedUser,
     messages,
-    wsRef
+    wsRef,
+    acknowledgedAlerts,
+    handleAcknowledgeAlert
   } = useDispatch();
 
   const [input, setInput] = useState("");
@@ -205,6 +207,8 @@ export const DispatchPage = ({ setView }) => {
                     setSelectedUser={setSelectedUser}
                     ws={wsRef.current}
                     getRowHeight={getRowHeight}
+                    acknowledgedAlerts={acknowledgedAlerts}
+                    handleAcknowledgeAlert={handleAcknowledgeAlert}
                   />
                 )}
               </div>

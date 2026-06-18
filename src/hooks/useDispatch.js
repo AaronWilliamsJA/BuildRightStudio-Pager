@@ -10,7 +10,9 @@ export const useDispatch = () => {
     selectedUser,
     setSelectedUser,
     messages,
-    wsRef
+    wsRef,
+    acknowledgedAlerts,
+    handleAcknowledgeAlert
   } = useWebSocket();
 
   return {
@@ -22,6 +24,8 @@ export const useDispatch = () => {
     selectedUser,
     setSelectedUser,
     messages,
-    wsRef
+    wsRef,
+    acknowledgedAlerts,
+    handleAcknowledgeAlert
   };
 };
