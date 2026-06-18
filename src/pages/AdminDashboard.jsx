@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { 
   Shield, Activity, Users, FileText, Settings, 
-  ShieldAlert, CheckCircle, XCircle, ArrowRight, RefreshCw
+  ShieldAlert, CheckCircle, XCircle, ArrowRight, RefreshCw,
+  Cpu, Server, HardDrive, Database, Mail, Terminal
 } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { GlassCard } from "../components/GlassCard";
@@ -294,6 +295,7 @@ export const AdminDashboard = () => {
       <aside className="w-full md:w-56 bg-white/5 border-b md:border-b-0 md:border-r border-white/5 p-4 flex flex-row md:flex-col gap-1.5 overflow-x-auto md:overflow-x-visible shrink-0 scrollbar-none">
         {[
           { id: "overview", label: "Overview & Scorecard", icon: Shield },
+          { id: "health", label: "System Health", icon: Cpu },
           { id: "sessions", label: "Active Sessions", icon: Activity },
           { id: "users", label: "User Registry", icon: Users },
           { id: "logs", label: "Security Audit Feed", icon: FileText },
@@ -328,6 +330,7 @@ export const AdminDashboard = () => {
             <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-cyan-400 font-bold">Supervisor Operations Control</span>
             <h2 className="text-2xl font-black mt-1 text-white tracking-tight">
               {activeTab === "overview" && "System Diagnostic Console"}
+              {activeTab === "health" && "System Health Center"}
               {activeTab === "sessions" && "Active Session Monitor"}
               {activeTab === "users" && "User Directory Coordination"}
               {activeTab === "logs" && "Chronological Security Feed"}
@@ -425,24 +428,163 @@ export const AdminDashboard = () => {
             </div>
           )}
 
+          {/* TAB 1.5: SYSTEM HEALTH */}
+          {activeTab === "health" && stats && (
+            <div className="space-y-6 animate-in fade-in duration-300">
+              {/* Service Status Matrix */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                {[
+                  {
+                    name: "API Gateway",
+                    status: stats.health?.api_status,
+                    label: stats.health?.api_status === "healthy" ? "Healthy" : "Degraded",
+                    icon: Server,
+                    color: stats.health?.api_status === "healthy" ? "emerald" : "rose",
+                  },
+                  {
+                    name: "Database Link",
+                    status: stats.health?.database_status,
+                    label: stats.health?.database_status === "connected" ? "Connected" : "Disconnected",
+                    icon: Database,
+                    color: stats.health?.database_status === "connected" ? "emerald" : "rose",
+                  },
+                  {
+                    name: "WebSocket Server",
+                    status: stats.health?.websocket_status,
+                    label: stats.health?.websocket_status === "running" ? "Running" : "Offline",
+                    icon: Activity,
+                    color: stats.health?.websocket_status === "running" ? "emerald" : "rose",
+                  },
+                  {
+                    name: "Email Dispatcher",
+                    status: stats.health?.email_status,
+                    label: stats.health?.email_status === "ready" ? "Ready" : stats.health?.email_status === "not_configured" ? "Not Configured" : "Offline",
+                    icon: Mail,
+                    color: stats.health?.email_status === "ready" ? "emerald" : stats.health?.email_status === "not_configured" ? "amber" : "rose",
+                  },
+                ].map((service, idx) => {
+                  const Icon = service.icon;
+                  const colorMap = {
+                    emerald: "bg-emerald-500/10 border-emerald-500/20 text-emerald-400",
+                    amber: "bg-amber-500/10 border-amber-500/20 text-amber-400",
+                    rose: "bg-rose-500/10 border-rose-500/20 text-rose-400",
+                  };
+                  return (
+                    <GlassCard key={idx} className={cn("p-4 flex items-center gap-3 border", colorMap[service.color])}>
+                      <div className={cn("p-2 rounded-xl bg-white/5")}>
+                        <Icon size={20} />
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 font-bold block uppercase tracking-wider">{service.name}</span>
+                        <span className="text-xs font-black tracking-tight">{service.label}</span>
+                      </div>
+                    </GlassCard>
+                  );
+                })}
+              </div>
+
+              {/* Hardware Diagnostics & Metrics Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Hardware Load Gauges */}
+                <GlassCard className="p-6 rounded-2xl md:col-span-2 space-y-5">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-2">
+                    <Cpu size={16} className="text-cyan-400" /> Infrastructure Resource Utilization
+                  </h3>
+                  
+                  {[
+                    {
+                      label: "CPU Utilization",
+                      value: stats.health?.cpu_usage_percent ?? 0,
+                      icon: Cpu,
+                      description: "Process thread utilization across active cores"
+                    },
+                    {
+                      label: "Memory Utilization",
+                      value: stats.health?.memory_usage_percent ?? 0,
+                      icon: Server,
+                      description: "System virtual RAM allocation index"
+                    },
+                    {
+                      label: "Disk Space Allocation",
+                      value: stats.health?.disk_usage_percent ?? 0,
+                      icon: HardDrive,
+                      description: "Persistent storage footprint on root volume"
+                    }
+                  ].map((gauge, idx) => {
+                    const pct = Math.round(gauge.value);
+                    let barColor = "bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.5)]";
+                    if (pct >= 85) {
+                      barColor = "bg-rose-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]";
+                    } else if (pct >= 70) {
+                      barColor = "bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]";
+                    }
+                    return (
+                      <div key={idx} className="space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-300 font-semibold flex items-center gap-1.5">
+                            <gauge.icon size={14} className="text-slate-400" /> {gauge.label}
+                          </span>
+                          <span className="font-mono text-cyan-400 font-bold">{pct}%</span>
+                        </div>
+                        {/* Progress Bar Container */}
+                        <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden border border-white/5">
+                          <div 
+                            className={cn("h-full rounded-full transition-all duration-1000", barColor)}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-slate-500 block">{gauge.description}</span>
+                      </div>
+                    );
+                  })}
+                </GlassCard>
+
+                {/* Performance telemetry stats */}
+                <GlassCard className="p-6 rounded-2xl flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
+                      <Terminal size={16} className="text-cyan-400" /> Workload Diagnostics
+                    </h3>
+                    <p className="text-slate-400 text-xs mb-4">Diagnostics indicating real-time communication stack activity indices.</p>
+                  </div>
+                  
+                  <div className="space-y-3">
+                    {[
+                      { label: "Active WebSocket Connections", value: stats.active_websocket_connections },
+                      { label: "Failed Auth Logs", value: stats.failed_logins },
+                      { label: "Daily Message Flow", value: stats.messages_sent_today },
+                      { label: "Daily Alert Triggers", value: stats.alerts_sent_today },
+                      { label: "Email Worker Status", value: stats.health?.email_queue === "idle" ? "Idle" : "Processing" }
+                    ].map((item, idx) => (
+                      <div key={idx} className="flex justify-between items-center text-xs py-1.5 border-b border-white/5 last:border-b-0">
+                        <span className="text-slate-400 font-semibold">{item.label}</span>
+                        <span className="font-mono text-white font-bold">{item.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </GlassCard>
+              </div>
+            </div>
+          )}
+
           {/* TAB 2: ACTIVE SESSIONS */}
           {activeTab === "sessions" && stats && (
             <GlassCard className="p-6 rounded-2xl">
               <h3 className="text-base font-bold text-white mb-4">Live WebSocket sessions</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/10 text-slate-400">
-                      <th className="py-3 font-semibold uppercase tracking-wider">Unit</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">Role</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">IP Address</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">User-Agent</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {stats.active_sessions && stats.active_sessions.length > 0 ? (
-                      stats.active_sessions.map((sess, idx) => (
+              {stats.active_sessions && stats.active_sessions.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/10 text-slate-400">
+                        <th className="py-3 font-semibold uppercase tracking-wider">Unit</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">Role</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">IP Address</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">User-Agent</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {stats.active_sessions.map((sess, idx) => (
                         <tr key={idx} className="hover:bg-white/5 transition-colors">
                           <td className="py-3 font-mono font-bold text-slate-200">{sess.username}</td>
                           <td className="py-3 text-cyan-400 font-semibold">{sess.role}</td>
@@ -467,15 +609,17 @@ export const AdminDashboard = () => {
                             )}
                           </td>
                         </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan="5" className="py-8 text-center text-slate-500">No other active WebSocket coordinates logged in.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <Activity className="h-12 w-12 text-slate-600 mb-3" />
+                  <p className="text-slate-400 font-semibold text-sm">No active WebSocket sessions found.</p>
+                  <p className="text-slate-500 text-xs mt-1">Active nodes connected to the channel coordinates will appear here.</p>
+                </div>
+              )}
             </GlassCard>
           )}
 
@@ -483,61 +627,69 @@ export const AdminDashboard = () => {
           {activeTab === "users" && (
             <GlassCard className="p-6 rounded-2xl">
               <h3 className="text-base font-bold text-white mb-4">Command Staff & Responders</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/10 text-slate-400">
-                      <th className="py-3 font-semibold uppercase tracking-wider">Name</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">Email Address</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">Role Matrix</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">Registration</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider text-right">Ban status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {usersList.map((user, idx) => (
-                      <tr key={idx} className="hover:bg-white/5 transition-colors">
-                        <td className="py-3 font-bold text-slate-200">{user.username}</td>
-                        <td className="py-3 text-slate-400 font-mono">{user.email || "N/A"}</td>
-                        <td className="py-3">
-                          <select
-                            value={user.role}
-                            onChange={(e) => handleRoleChange(user.username, e.target.value)}
-                            disabled={actionLoading}
-                            className="bg-[#09090b] border border-white/15 rounded-lg px-2 py-1 text-slate-200 outline-none focus:border-cyan-500 text-[11px]"
-                          >
-                            <option value="Field Responder">Field Responder</option>
-                            <option value="Supervisor">Supervisor</option>
-                            <option value="Radio Operator">Radio Operator</option>
-                            <option value="Command Staff">Command Staff</option>
-                          </select>
-                        </td>
-                        <td className="py-3 text-slate-400 font-mono">
-                          {user.created_at ? user.created_at.substring(0, 10) : "N/A"}
-                        </td>
-                        <td className="py-3 text-right">
-                          {user.username === auth.username ? (
-                            <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Self</span>
-                          ) : (
-                            <button
-                              onClick={() => handleBanToggle(user.username, user.is_banned)}
-                              disabled={actionLoading}
-                              className={cn(
-                                "px-3 py-1.5 rounded-lg font-bold text-[10px] tracking-wide transition border cursor-pointer",
-                                user.is_banned
-                                  ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20"
-                                  : "bg-red-500/10 border-red-500/20 text-red-400 hover:bg-red-500/20"
-                              )}
-                            >
-                              {user.is_banned ? "Unban User" : "Ban User"}
-                            </button>
-                          )}
-                        </td>
+              {usersList && usersList.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/10 text-slate-400">
+                        <th className="py-3 font-semibold uppercase tracking-wider">Name</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">Email Address</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">Role Matrix</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">Registration</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider text-right">Ban status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {usersList.map((user, idx) => (
+                        <tr key={idx} className="hover:bg-white/5 transition-colors">
+                          <td className="py-3 font-bold text-slate-200">{user.username}</td>
+                          <td className="py-3 text-slate-400 font-mono">{user.email || "N/A"}</td>
+                          <td className="py-3">
+                            <select
+                              value={user.role}
+                              onChange={(e) => handleRoleChange(user.username, e.target.value)}
+                              disabled={actionLoading}
+                              className="bg-[#09090b] border border-white/15 rounded-lg px-2 py-1 text-slate-200 outline-none focus:border-cyan-500 text-[11px]"
+                            >
+                              <option value="Field Responder">Field Responder</option>
+                              <option value="Supervisor">Supervisor</option>
+                              <option value="Radio Operator">Radio Operator</option>
+                              <option value="Command Staff">Command Staff</option>
+                            </select>
+                          </td>
+                          <td className="py-3 text-slate-400 font-mono">
+                            {user.created_at ? user.created_at.substring(0, 10) : "N/A"}
+                          </td>
+                          <td className="py-3 text-right">
+                            {user.username === auth.username ? (
+                              <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Self</span>
+                            ) : (
+                              <button
+                                onClick={() => handleBanToggle(user.username, user.is_banned)}
+                                disabled={actionLoading}
+                                className={cn(
+                                  "px-3 py-1.5 rounded-lg font-bold text-[10px] tracking-wide transition border cursor-pointer",
+                                  user.is_banned
+                                    ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20"
+                                    : "bg-red-500/10 border-red-500/20 text-red-400 hover:bg-red-500/20"
+                                )}
+                              >
+                                {user.is_banned ? "Unban User" : "Ban User"}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <Users className="h-12 w-12 text-slate-600 mb-3" />
+                  <p className="text-slate-400 font-semibold text-sm">No registered users found in the system registry.</p>
+                  <p className="text-slate-500 text-xs mt-1">Registered personnel directory will display here.</p>
+                </div>
+              )}
             </GlassCard>
           )}
 
@@ -553,32 +705,40 @@ export const AdminDashboard = () => {
                   <RefreshCw size={14} />
                 </button>
               </div>
-              <div className="overflow-x-auto custom-scrollbar max-h-[400px]">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/10 text-slate-400">
-                      <th className="py-3 font-semibold uppercase tracking-wider">Timestamp</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">User</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">Action</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">IP Host</th>
-                      <th className="py-3 font-semibold uppercase tracking-wider">Details</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5 font-mono">
-                    {auditLogs.map((log, idx) => (
-                      <tr key={idx} className="hover:bg-white/5 transition-colors">
-                        <td className="py-3 text-slate-400 text-[11px] whitespace-nowrap">
-                          {log.timestamp ? log.timestamp.substring(11, 19) : "N/A"}
-                        </td>
-                        <td className="py-3 text-slate-200">{log.username || "System"}</td>
-                        <td className="py-3 text-cyan-400 font-semibold">{log.action}</td>
-                        <td className="py-3 text-slate-500">{log.ip_address || "N/A"}</td>
-                        <td className="py-3 text-slate-400 text-[11px]">{log.details}</td>
+              {auditLogs && auditLogs.length > 0 ? (
+                <div className="overflow-x-auto custom-scrollbar max-h-[400px]">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-white/10 text-slate-400">
+                        <th className="py-3 font-semibold uppercase tracking-wider">Timestamp</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">User</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">Action</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">IP Host</th>
+                        <th className="py-3 font-semibold uppercase tracking-wider">Details</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-white/5 font-mono">
+                      {auditLogs.map((log, idx) => (
+                        <tr key={idx} className="hover:bg-white/5 transition-colors">
+                          <td className="py-3 text-slate-400 text-[11px] whitespace-nowrap">
+                            {log.timestamp ? log.timestamp.substring(11, 19) : "N/A"}
+                          </td>
+                          <td className="py-3 text-slate-200">{log.username || "System"}</td>
+                          <td className="py-3 text-cyan-400 font-semibold">{log.action}</td>
+                          <td className="py-3 text-slate-500">{log.ip_address || "N/A"}</td>
+                          <td className="py-3 text-slate-400 text-[11px]">{log.details}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <FileText className="h-12 w-12 text-slate-600 mb-3" />
+                  <p className="text-slate-400 font-semibold text-sm">No security events or audit logs found.</p>
+                  <p className="text-slate-500 text-xs mt-1">Audit logs will log logins, permission edits, and system activities.</p>
+                </div>
+              )}
             </GlassCard>
           )}
 

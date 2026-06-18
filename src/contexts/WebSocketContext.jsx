@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "../hooks/useAuth";
-import { WS_URL, BACKEND_URL } from "../utils/constants";
+import { WS_URL } from "../utils/constants";
 import { playSound } from "../utils/helpers";
 import { 
   formatCallAlert, 
@@ -9,6 +9,7 @@ import {
   formatStatusUpdate, 
   formatTyping 
 } from "../services/websocketService";
+import { fetchMessages } from "../services/dispatchService";
 
 export const WebSocketContext = createContext(null);
 
@@ -93,6 +94,21 @@ export const WebSocketProvider = ({ children }) => {
       } catch (e) {}
     }
 
+    // Resolve Priority 1: Session Tracking
+    let deviceId = localStorage.getItem("brs_device_id");
+    if (!deviceId) {
+      deviceId = 'did_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      localStorage.setItem("brs_device_id", deviceId);
+    }
+
+    let sessionId = sessionStorage.getItem("brs_session_id");
+    if (!sessionId) {
+      sessionId = 'sid_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      sessionStorage.setItem("brs_session_id", sessionId);
+    }
+
+    const connectionId = 'cid_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+
     const wsUrl = WS_URL;
     transitionTo("CONNECTING");
     const socket = new WebSocket(wsUrl);
@@ -102,7 +118,8 @@ export const WebSocketProvider = ({ children }) => {
     socket.onopen = () => {
       transitionTo("CONNECTED");
       transitionTo("AUTHENTICATING");
-      socket.send(JSON.stringify({ token }));
+      // Send token and session parameters in pre-auth payload
+      socket.send(JSON.stringify({ token, sessionId, deviceId, connectionId }));
 
       // Setup Heartbeat system (Ping every 30s)
       if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
@@ -125,12 +142,8 @@ export const WebSocketProvider = ({ children }) => {
           reconnectAttemptsRef.current = 0;
           hasShownConnectionErrorRef.current = false;
           
-          // Fetch historical messages from backend
-          fetch(`${BACKEND_URL}/messages`)
-            .then((res) => {
-              if (res.ok) return res.json();
-              throw new Error("Failed to load message history");
-            })
+          // Fetch historical messages from decoupled service layer
+          fetchMessages()
             .then((data) => {
               if (data && data.messages) {
                 setMessages(data.messages);
