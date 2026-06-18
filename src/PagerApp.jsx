@@ -399,20 +399,29 @@ const STATUS_COLORS = {
   dnd: "bg-rose-500",
 };
 
-// Hook for dynamic element resizing observer
-function useResize(ref) {
+// Hook for dynamic element resizing observer using callback ref
+function useResize() {
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [element, setElement] = useState(null);
+
+  const ref = useCallback((node) => {
+    if (node !== null) {
+      setElement(node);
+    }
+  }, []);
+
   useEffect(() => {
-    if (!ref.current) return;
+    if (!element) return;
     const observer = new ResizeObserver((entries) => {
       if (!entries || entries.length === 0) return;
       const { width, height } = entries[0].contentRect;
       setDimensions({ width, height });
     });
-    observer.observe(ref.current);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, [ref]);
-  return dimensions;
+  }, [element]);
+
+  return [ref, dimensions];
 }
 
 // Static memoized Row renderer component for message feed virtualization
@@ -525,8 +534,7 @@ export default function PagerApp() {
   const [registrationUsername, setRegistrationUsername] = useState(null);
   const [activeUsers, setActiveUsers] = useState([]);
   const listRef = useRef(null);
-  const containerRef = useRef(null);
-  const { width, height } = useResize(containerRef);
+  const [containerRef, { width, height }] = useResize();
   const [view, setView] = useState("home");
   const [toasts, setToasts] = useState([]);
   const wsRef = useRef(null);
@@ -534,6 +542,17 @@ export default function PagerApp() {
   const [typingUsers, setTypingUsers] = useState({});
   const [isTypingSent, setIsTypingSent] = useState(false);
   const typingTimeoutRef = useRef(null);
+  const lastSentTimesRef = useRef([]);
+  const [callCooldown, setCallCooldown] = useState(0);
+  const [broadcastCooldown, setBroadcastCooldown] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCallCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+      setBroadcastCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const loginWithGoogle = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
@@ -787,6 +806,15 @@ export default function PagerApp() {
     e.preventDefault();
     if (!input.trim() || !ws) return;
 
+    // Rate-limiting check: max 4 messages per 3 seconds
+    const now = Date.now();
+    lastSentTimesRef.current = lastSentTimesRef.current.filter((t) => now - t < 3000);
+    if (lastSentTimesRef.current.length >= 4) {
+      addToast("warning", "Rate Limit Exceeded", "You are sending messages too fast. Please slow down.", "RiAlertFill");
+      return;
+    }
+    lastSentTimesRef.current.push(now);
+
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
     if (isTypingSent && ws) {
       ws.send(JSON.stringify({ type: "typing", typing: false }));
@@ -805,6 +833,12 @@ export default function PagerApp() {
 
   const handleCallAlert = () => {
     if (!ws) return;
+    if (callCooldown > 0) {
+      addToast("warning", "Cooldown Active", `Please wait ${callCooldown}s before triggering another voice call alert.`, "RiAlertFill");
+      return;
+    }
+
+    setCallCooldown(5);
 
     const targets = selectedUser ? [selectedUser] : [];
 
@@ -821,6 +855,12 @@ export default function PagerApp() {
 
   const handleBroadcast = () => {
     if (!ws) return;
+    if (broadcastCooldown > 0) {
+      addToast("warning", "Cooldown Active", `Please wait ${broadcastCooldown}s before triggering another broadcast alert.`, "RiAlertFill");
+      return;
+    }
+
+    setBroadcastCooldown(5);
 
     const msg = {
       type: "broadcast",
@@ -1471,15 +1511,27 @@ export default function PagerApp() {
             </button>
             <button
               onClick={handleCallAlert}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/5 bg-white/5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20 transition"
+              disabled={callCooldown > 0}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition",
+                callCooldown > 0
+                  ? "bg-rose-500/10 border-rose-500/20 text-rose-400/50 cursor-not-allowed opacity-50"
+                  : "border-white/5 bg-white/5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 hover:border-rose-500/20"
+              )}
             >
-              <Phone className="h-3.5 w-3.5" /> Emergency Call
+              <Phone className="h-3.5 w-3.5" /> {callCooldown > 0 ? `Emergency Call (${callCooldown}s)` : "Emergency Call"}
             </button>
             <button
               onClick={handleBroadcast}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/5 bg-white/5 text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/20 transition"
+              disabled={broadcastCooldown > 0}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition",
+                broadcastCooldown > 0
+                  ? "bg-amber-500/10 border-amber-500/20 text-amber-400/50 cursor-not-allowed opacity-50"
+                  : "border-white/5 bg-white/5 text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 hover:border-amber-500/20"
+              )}
             >
-              <Bell className="h-3.5 w-3.5" /> Broadcast
+              <Bell className="h-3.5 w-3.5" /> {broadcastCooldown > 0 ? `Broadcast (${broadcastCooldown}s)` : "Broadcast"}
             </button>
             <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/5 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" /> {activeUsers.length} Online

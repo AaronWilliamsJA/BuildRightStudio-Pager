@@ -8,6 +8,7 @@ import asyncio
 from typing import Dict, Set, Optional
 import uvicorn
 import os
+import time
 def load_env_file(filepath=".env"):
     if os.path.exists(filepath):
         with open(filepath, "r", encoding="utf-8") as f:
@@ -779,9 +780,23 @@ async def websocket_endpoint(websocket: WebSocket):
         })
         
         # Listen for messages
+        last_messages = []
         while True:
             data = await websocket.receive_text()
             msg = json.loads(data)
+            
+            msg_type = msg.get("type")
+            if msg_type != "typing":
+                now = time.time()
+                last_messages = [t for t in last_messages if now - t < 3.0]
+                if len(last_messages) >= 6:
+                    await websocket.send_json({
+                        "type": "error",
+                        "message": "Rate limit exceeded. Please slow down."
+                    })
+                    continue
+                last_messages.append(now)
+
             msg["timestamp"] = datetime.now().isoformat()
             
             if msg["type"] == "channel_msg":
