@@ -191,7 +191,7 @@ export const DispatchPage = ({ setView }) => {
         {/* Dynamic Sub-view Workspace */}
         <main className="flex-1 flex flex-col relative overflow-hidden">
           {subView === "chat" && (
-            messages.length === 0 ? (
+            messages.filter((m) => m.type !== "user_join" && m.type !== "user_left").length === 0 ? (
               <EmptyStateConsole
                 activeUsersCount={activeUsersCount}
                 myStatus={myStatus}

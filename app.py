@@ -1101,6 +1101,7 @@ async def websocket_endpoint(websocket: WebSocket):
         await websocket.send_json({"type": "authenticated", "username": username})
         
         # Register connection
+        is_new_login = (username not in active_connections)
         if username not in active_connections:
             active_connections[username] = set()
         active_connections[username].add(websocket)
@@ -1119,14 +1120,15 @@ async def websocket_endpoint(websocket: WebSocket):
         
         log_audit_event(username, "Login", ip_address, "WebSocket connection established and authenticated")
         
-        # Notify others of user join
-        await broadcast({
-            "type": "user_join",
-            "username": username,
-            "role": get_user_role(username),
-            "status": "available",
-            "timestamp": datetime.now().isoformat()
-        })
+        # Notify others of user join (only if first connection)
+        if is_new_login:
+            await broadcast({
+                "type": "user_join",
+                "username": username,
+                "role": get_user_role(username),
+                "status": "available",
+                "timestamp": datetime.now().isoformat()
+            })
         
         # Send active users list
         await websocket.send_json({
