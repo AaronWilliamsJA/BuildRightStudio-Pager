@@ -769,6 +769,12 @@ async def get_messages(limit: int = Query(50, ge=1, le=100), before_id: Optional
     messages = list(reversed(rows))
     return {"messages": messages}
 
+@app.get("/")
+@app.head("/")
+async def root_endpoint():
+    """Root endpoint for health checks"""
+    return {"status": "healthy", "service": "pager-api"}
+
 @app.get("/health")
 async def health_check():
     """Verify backend and database connection status"""
