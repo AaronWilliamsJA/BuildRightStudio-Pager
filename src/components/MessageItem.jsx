@@ -12,6 +12,30 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
   const isSelf = message.sender === username || message.caller === username;
   const timestampStr = formatTimestamp(message.timestamp);
 
+  const prevMessage = index > 0 ? messages[index - 1] : null;
+  const isNormalType = message.type !== "user_join" && 
+                       message.type !== "user_left" && 
+                       message.type !== "broadcast" && 
+                       message.type !== "call_initiated" && 
+                       message.type !== "call_alert";
+                       
+  const isPrevNormalType = prevMessage && 
+                           prevMessage.type !== "user_join" && 
+                           prevMessage.type !== "user_left" && 
+                           prevMessage.type !== "broadcast" && 
+                           prevMessage.type !== "call_initiated" && 
+                           prevMessage.type !== "call_alert";
+
+  let isGrouped = false;
+  if (isNormalType && isPrevNormalType && prevMessage.sender === message.sender && prevMessage.type === message.type) {
+    try {
+      const timeDiff = (new Date(message.timestamp) - new Date(prevMessage.timestamp)) / 1000;
+      if (timeDiff >= 0 && timeDiff < 300) {
+        isGrouped = true;
+      }
+    } catch (e) {}
+  }
+
   // 1. User Join/Left Events
   if (message.type === "user_join" || message.type === "user_left") {
     const isJoin = message.type === "user_join";
@@ -82,11 +106,59 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
   const isDm = message.type === "dm" || message.type === "dm_sent";
   const role = message.role || "Field Responder";
 
+  if (isGrouped) {
+    return (
+      <div style={style} className="px-4 py-0.5 hover:bg-white/[0.01] transition-colors group">
+        <div className="max-w-3xl mx-auto w-full flex flex-col">
+          <div className="flex items-start">
+            {/* Subtle time on hover like Discord */}
+            <span className="w-10 text-[9.5px] font-mono text-slate-600 select-none mr-2 transition-opacity opacity-0 group-hover:opacity-100 mt-1 shrink-0 text-right">
+              {timestampStr.split(" ")[0]}
+            </span>
+            {/* Message Content */}
+            <div className="flex-1 text-[14px] leading-relaxed text-slate-300">
+              {message.content}
+            </div>
+          </div>
+
+          {/* Action triggers shown on hover */}
+          {!isSelf && (
+            <div className="flex gap-3 mt-1 pl-12 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button 
+                onClick={() => setSelectedUser(message.sender)} 
+                className="text-[9px] font-mono font-bold text-slate-500 hover:text-cyan-400 uppercase tracking-wider cursor-pointer"
+              >
+                [Reply]
+              </button>
+              <button 
+                onClick={() => {
+                  setSelectedUser(message.sender);
+                  setTimeout(() => {
+                    if (ws) {
+                      ws.send(JSON.stringify({ 
+                        type: "call_alert", 
+                        targets: [message.sender], 
+                        content: `Calling ${message.sender}` 
+                      }));
+                    }
+                  }, 50);
+                }} 
+                className="text-[9px] font-mono font-bold text-slate-500 hover:text-rose-400 uppercase tracking-wider cursor-pointer"
+              >
+                [Call]
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div style={style} className="px-4 py-2 border-b border-white/[0.03] last:border-b-0 hover:bg-white/[0.01] transition-colors group">
+    <div style={style} className="px-4 py-1.5 hover:bg-white/[0.01] transition-colors group">
       <div className="max-w-3xl mx-auto w-full flex flex-col">
         {/* Header line: Sender, Role, Time */}
-        <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-2">
             <span 
               onClick={() => setSelectedUser(message.sender)}
@@ -113,7 +185,7 @@ export const MessageItem = React.memo(({ index, style, messages, username, setSe
 
         {/* Action triggers shown on hover */}
         {!isSelf && (
-          <div className="flex gap-3 mt-2 pl-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="flex gap-3 mt-1.5 pl-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
             <button 
               onClick={() => setSelectedUser(message.sender)} 
               className="text-[10px] font-mono font-bold text-slate-500 hover:text-cyan-400 uppercase tracking-wider cursor-pointer"

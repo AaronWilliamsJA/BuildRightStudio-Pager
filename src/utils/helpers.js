@@ -28,9 +28,10 @@ export const playSound = () => {
 
 export const formatTimestamp = (timestamp) => {
   try {
-    return new Date(timestamp || Date.now()).toLocaleTimeString([], { 
+    return new Date(timestamp || Date.now()).toLocaleTimeString("en-US", { 
       hour: '2-digit', 
-      minute: '2-digit' 
+      minute: '2-digit',
+      hour12: true
     });
   } catch (e) {
     return "";

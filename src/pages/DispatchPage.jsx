@@ -97,9 +97,39 @@ export const DispatchPage = ({ setView }) => {
     if (message.type === "broadcast" || message.type === "call_initiated" || message.type === "call_alert") {
       return 180;
     }
+
+    const prevMessage = index > 0 ? listMsgs[index - 1] : null;
+    const isNormalType = message.type !== "user_join" && 
+                         message.type !== "user_left" && 
+                         message.type !== "broadcast" && 
+                         message.type !== "call_initiated" && 
+                         message.type !== "call_alert";
+                         
+    const isPrevNormalType = prevMessage && 
+                             prevMessage.type !== "user_join" && 
+                             prevMessage.type !== "user_left" && 
+                             prevMessage.type !== "broadcast" && 
+                             prevMessage.type !== "call_initiated" && 
+                             prevMessage.type !== "call_alert";
+
+    let isGrouped = false;
+    if (isNormalType && isPrevNormalType && prevMessage.sender === message.sender && prevMessage.type === message.type) {
+      try {
+        const timeDiff = (new Date(message.timestamp) - new Date(prevMessage.timestamp)) / 1000;
+        if (timeDiff >= 0 && timeDiff < 300) {
+          isGrouped = true;
+        }
+      } catch (e) {}
+    }
+
     const textVal = message.content || "";
-    const lines = Math.ceil(textVal.length / 55) || 1;
-    return 65 + lines * 22;
+    const lines = Math.ceil(textVal.length / 65) || 1;
+
+    if (isGrouped) {
+      return 26 + lines * 20;
+    } else {
+      return 56 + lines * 20;
+    }
   }, []);
 
   const typingUsernames = Object.keys(typingUsers).filter(

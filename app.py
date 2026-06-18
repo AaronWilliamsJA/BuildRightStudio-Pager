@@ -1,7 +1,7 @@
 from fastapi import FastAPI, WebSocket, HTTPException, Depends, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from datetime import datetime, timedelta, date
+from datetime import datetime, timedelta, date, timezone
 import json
 from audit_logger import log_audit_event
 from rate_limiter import RateLimitMiddleware, messages_limiter, emergency_alerts_limiter, broadcast_alerts_limiter
@@ -970,7 +970,7 @@ async def get_admin_users(current_user: str = Depends(get_current_admin)):
             "username": u["username"],
             "email": u["email"],
             "role": u["role"],
-            "created_at": u["created_at"].isoformat() if u["created_at"] else None,
+            "created_at": u["created_at"].replace(tzinfo=timezone.utc).isoformat() if u["created_at"] else None,
             "is_banned": u["is_banned"],
             "is_verified": u["is_verified"]
         })
@@ -998,7 +998,7 @@ async def change_user_role(req: RoleChangeRequest, request: Request, current_use
         "type": "role_change",
         "username": target_username,
         "role": new_role,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     })
     
     return {"message": f"Successfully updated role for {target_username} to {new_role}"}
@@ -1065,7 +1065,7 @@ async def get_admin_audit_logs(limit: int = Query(100, ge=1, le=500), offset: in
     for lg in logs:
         formatted_logs.append({
             "username": lg["username"],
-            "timestamp": lg["timestamp"].isoformat() if lg["timestamp"] else None,
+            "timestamp": lg["timestamp"].replace(tzinfo=timezone.utc).isoformat() if lg["timestamp"] else None,
             "ip_address": lg["ip_address"],
             "action": lg["action"],
             "details": lg["details"]
@@ -1152,7 +1152,7 @@ async def get_public_status():
             "messages_today": messages_sent_today,
             "alerts_today": alerts_sent_today
         },
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }
 
 @app.get("/health")
@@ -1172,7 +1172,7 @@ async def health_check():
         "database": db_status,
         "websocket": "running",
         "email": "ready" if RESEND_API_KEY else "not_configured",
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     }
 
 @app.get("/metrics")
@@ -1252,7 +1252,7 @@ async def websocket_endpoint(websocket: WebSocket):
         active_statuses[username] = "available"
         
         user_agent = websocket.headers.get("user-agent", "Unknown")
-        connected_at = datetime.now().isoformat()
+        connected_at = datetime.now(timezone.utc).isoformat()
         if username not in active_connections_meta:
             active_connections_meta[username] = []
             
@@ -1275,7 +1275,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 "username": username,
                 "role": get_user_role(username),
                 "status": "available",
-                "timestamp": datetime.now().isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat()
             })
         
         # Send active users list
@@ -1350,7 +1350,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 await websocket.send_json({"type": "pong"})
                 continue
 
-            msg["timestamp"] = datetime.now().isoformat()
+            msg["timestamp"] = datetime.now(timezone.utc).isoformat()
             
             if msg["type"] == "channel_msg":
                 # Global channel message
@@ -1408,7 +1408,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     "caller": username,
                     "role": get_user_role(username),
                     "targets": targets,
-                    "timestamp": datetime.now().isoformat()
+                    "timestamp": datetime.now(timezone.utc).isoformat()
                 }
                 for user, users_sockets in list(active_connections.items()):
                     if user not in targets:
@@ -1431,7 +1431,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     "type": "status_update",
                     "username": username,
                     "status": new_status,
-                    "timestamp": datetime.now().isoformat()
+                    "timestamp": datetime.now(timezone.utc).isoformat()
                 })
  
             elif msg["type"] == "typing":
@@ -1465,7 +1465,7 @@ async def websocket_endpoint(websocket: WebSocket):
                     await broadcast({
                         "type": "user_left",
                         "username": username,
-                        "timestamp": datetime.now().isoformat()
+                        "timestamp": datetime.now(timezone.utc).isoformat()
                     })
 
 async def broadcast(message: dict):
