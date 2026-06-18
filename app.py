@@ -107,7 +107,7 @@ pool = ConnectionPool(
 ph = PasswordHasher()
 
 # CORS configuration
-CORS_ORIGINS_STR = os.getenv("CORS_ORIGINS", "http://localhost:3000,https://dispatch-cjus.vercel.app")
+CORS_ORIGINS_STR = os.getenv("CORS_ORIGINS", "http://localhost:3000,https://dispatch-cjus.vercel.app,https://daddymommyfinger.xyz,https://www.daddymommyfinger.xyz")
 CORS_ORIGINS = [orig.strip() for orig in CORS_ORIGINS_STR.split(",") if orig.strip()]
 
 app.add_middleware(
