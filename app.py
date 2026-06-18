@@ -1114,6 +1114,47 @@ async def root_endpoint():
     """Root endpoint for health checks"""
     return {"status": "healthy", "service": "pager-api"}
 
+@app.get("/api/public-status")
+async def get_public_status():
+    """Return public system status and resource metrics for status page"""
+    try:
+        with pool.connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT 1")
+        db_status = "connected"
+    except Exception:
+        db_status = "disconnected"
+
+    resources = get_system_resources()
+    active_users = len(active_connections)
+    active_ws = sum(len(s) for s in active_connections.values())
+    uptime = time.time() - START_TIME
+
+    overall_status = "healthy" if db_status == "connected" else "degraded"
+
+    return {
+        "status": overall_status,
+        "services": {
+            "api": "healthy",
+            "database": db_status,
+            "websocket": "running",
+            "email": "ready" if RESEND_API_KEY else "not_configured"
+        },
+        "resources": {
+            "cpu": resources["cpu_usage_percent"],
+            "memory": resources["memory_usage_percent"],
+            "disk": resources["disk_usage_percent"]
+        },
+        "metrics": {
+            "uptime_seconds": round(uptime, 2),
+            "active_nodes": active_users,
+            "active_connections": active_ws,
+            "messages_today": messages_sent_today,
+            "alerts_today": alerts_sent_today
+        },
+        "timestamp": datetime.utcnow().isoformat()
+    }
+
 @app.get("/health")
 async def health_check():
     """Verify backend and database connection status"""

@@ -7,6 +7,7 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { DispatchPage } from "./pages/DispatchPage";
+import { StatusPage } from "./pages/StatusPage";
 
 function PagerAppContent() {
   const { auth } = useAuth();
@@ -26,6 +27,12 @@ function PagerAppContent() {
 }
 
 export default function PagerApp() {
+  const isStatusRoute = window.location.pathname === "/status";
+  
+  if (isStatusRoute) {
+    return <StatusPage />;
+  }
+
   return (
     <AuthProvider>
       <WebSocketProvider>
