@@ -8,7 +8,9 @@ export const useDispatch = () => {
     callCooldown,
     broadcastCooldown,
     selectedUser,
-    setSelectedUser
+    setSelectedUser,
+    messages,
+    wsRef
   } = useWebSocket();
 
   return {
@@ -18,6 +20,8 @@ export const useDispatch = () => {
     callCooldown,
     broadcastCooldown,
     selectedUser,
-    setSelectedUser
+    setSelectedUser,
+    messages,
+    wsRef
   };
 };
