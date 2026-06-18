@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, HTTPException, Depends, Query
+from fastapi import FastAPI, WebSocket, HTTPException, Depends, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from datetime import datetime, timedelta, date
@@ -34,7 +34,7 @@ import resend
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import BackgroundTasks
-from email_templates import get_welcome_email_html
+from email_templates import get_welcome_email_html, get_daily_digest_html
 import uuid
 import urllib.request
 import re
@@ -207,6 +207,34 @@ def init_db():
                     details TEXT
                 )
             ''')
+            # Add is_banned column if it doesn't exist
+            try:
+                cursor.execute("ALTER TABLE users ADD COLUMN is_banned BOOLEAN DEFAULT FALSE")
+            except Exception:
+                pass
+
+            # Create system_settings table
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS system_settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+            ''')
+            
+            # Seed default system settings
+            default_settings = {
+                "daily_digest_enabled": "true",
+                "daily_digest_time": "18:00",
+                "daily_digest_email": "admin@buildrightstudios.com",
+                "emergency_alert_cooldown": "5",
+                "broadcast_cooldown": "5"
+            }
+            for k, val in default_settings.items():
+                cursor.execute(
+                    "INSERT INTO system_settings (key, value) VALUES (%s, %s) "
+                    "ON CONFLICT (key) DO NOTHING",
+                    (k, val)
+                )
 
 init_db()
 
@@ -230,6 +258,7 @@ def get_all_users() -> list:
     return registered_users_cache
 active_connections: Dict[str, Set[WebSocket]] = {}  # {username: {websockets}}
 active_statuses: Dict[str, str] = {}  # {username: status}
+active_connections_meta: Dict[str, list] = {}  # {username: [{"ip": ip, "user_agent": ua, "connected_at": iso_str}]}
 
 # ==================== Models ====================
 class User(BaseModel):
@@ -342,6 +371,13 @@ def verify_token(token: str, expected_type: str = "access") -> Optional[str]:
         username = payload.get("sub")
         if not username:
             return None
+        with pool.connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT is_banned FROM users WHERE username = %s", (username,))
+                row = cursor.fetchone()
+                if row and row["is_banned"]:
+                    logger.warning(f"Banned user {username} rejected during verify_token")
+                    return None
         return username
     except jwt.ExpiredSignatureError:
         logger.warning("Token expired signature")
@@ -769,6 +805,227 @@ async def get_messages(limit: int = Query(50, ge=1, le=100), before_id: Optional
     messages = list(reversed(rows))
     return {"messages": messages}
 
+# ==================== Admin Models & Routes ====================
+class RoleChangeRequest(BaseModel):
+    username: str
+    role: str
+
+class BanRequest(BaseModel):
+    username: str
+    banned: bool
+
+class TerminateRequest(BaseModel):
+    username: str
+
+class SystemSettingsRequest(BaseModel):
+    daily_digest_enabled: bool
+    daily_digest_time: str
+    daily_digest_email: str
+    emergency_alert_cooldown: int
+    broadcast_cooldown: int
+
+def get_current_admin(authorization: Optional[str] = Header(None)) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Invalid authorization header format")
+    token = authorization.split(" ")[1]
+    username = verify_token(token)
+    if not username:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    role = get_user_role(username)
+    if role not in ("Supervisor", "Radio Operator", "Command Staff"):
+        raise HTTPException(status_code=403, detail="Permission denied: Requires supervisor/admin role")
+    
+    return username
+
+@app.get("/admin/stats")
+async def get_admin_stats(current_user: str = Depends(get_current_admin)):
+    active_users = len(active_connections)
+    active_ws = sum(len(s) for s in active_connections.values())
+    uptime = time.time() - start_time
+    
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) as cnt FROM users")
+            total_users = cursor.fetchone()["cnt"]
+            
+            cursor.execute("SELECT COUNT(*) as cnt FROM audit_logs")
+            total_audit_logs = cursor.fetchone()["cnt"]
+            
+    active_sessions_list = []
+    for u, sessions in active_connections_meta.items():
+        for s in sessions:
+            active_sessions_list.append({
+                "username": u,
+                "role": get_user_role(u),
+                "ip_address": s["ip"],
+                "user_agent": s["user_agent"],
+                "connected_at": s["connected_at"]
+            })
+            
+    return {
+        "active_users": active_users,
+        "active_websocket_connections": active_ws,
+        "messages_sent_today": messages_sent_today,
+        "alerts_sent_today": alerts_sent_today,
+        "failed_logins": failed_logins,
+        "system_uptime_seconds": round(uptime, 2),
+        "total_users": total_users,
+        "total_audit_logs": total_audit_logs,
+        "active_sessions": active_sessions_list
+    }
+
+@app.get("/admin/users")
+async def get_admin_users(current_user: str = Depends(get_current_admin)):
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT username, email, role, created_at, is_banned, is_verified FROM users ORDER BY username ASC")
+            users_list = cursor.fetchall()
+            
+    formatted_users = []
+    for u in users_list:
+        formatted_users.append({
+            "username": u["username"],
+            "email": u["email"],
+            "role": u["role"],
+            "created_at": u["created_at"].isoformat() if u["created_at"] else None,
+            "is_banned": u["is_banned"],
+            "is_verified": u["is_verified"]
+        })
+    return {"users": formatted_users}
+
+@app.post("/admin/users/role")
+async def change_user_role(req: RoleChangeRequest, request: Request, current_user: str = Depends(get_current_admin)):
+    ip_address = request.client.host if request.client else None
+    target_username = req.username
+    new_role = req.role
+    
+    if new_role not in ("Field Responder", "Supervisor", "Radio Operator", "Command Staff"):
+        raise HTTPException(status_code=400, detail="Invalid role specified")
+        
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE users SET role = %s WHERE username = %s", (new_role, target_username))
+            
+    if target_username in user_roles_cache:
+        user_roles_cache[target_username] = new_role
+        
+    log_audit_event(current_user, "Role Change", ip_address, f"Changed role of user {target_username} to {new_role}")
+    
+    await broadcast({
+        "type": "role_change",
+        "username": target_username,
+        "role": new_role,
+        "timestamp": datetime.now().isoformat()
+    })
+    
+    return {"message": f"Successfully updated role for {target_username} to {new_role}"}
+
+@app.post("/admin/users/ban")
+async def set_user_ban(req: BanRequest, request: Request, current_user: str = Depends(get_current_admin)):
+    ip_address = request.client.host if request.client else None
+    target_username = req.username
+    is_ban = req.banned
+    
+    if target_username == current_user:
+        raise HTTPException(status_code=400, detail="You cannot ban yourself")
+        
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("UPDATE users SET is_banned = %s WHERE username = %s", (is_ban, target_username))
+            
+    action = "Ban User" if is_ban else "Unban User"
+    log_audit_event(current_user, action, ip_address, f"{action} action performed on: {target_username}")
+    
+    if is_ban and target_username in active_connections:
+        sockets = list(active_connections[target_username])
+        for ws in sockets:
+            try:
+                await ws.send_json({"type": "error", "message": "Your account has been banned by an administrator"})
+                await ws.close(code=1008, reason="User is banned")
+            except Exception:
+                pass
+                
+    return {"message": f"Successfully updated ban status for {target_username} to {is_ban}"}
+
+@app.post("/admin/users/terminate")
+async def terminate_user_session(req: TerminateRequest, request: Request, current_user: str = Depends(get_current_admin)):
+    ip_address = request.client.host if request.client else None
+    target_username = req.username
+    
+    log_audit_event(current_user, "Session Termination", ip_address, f"Forced websocket connection termination for user: {target_username}")
+    
+    terminated_count = 0
+    if target_username in active_connections:
+        sockets = list(active_connections[target_username])
+        for ws in sockets:
+            try:
+                await ws.send_json({"type": "error", "message": "Your active session has been terminated by an administrator"})
+                await ws.close(code=1008, reason="Session terminated by administrator")
+                terminated_count += 1
+            except Exception:
+                pass
+                
+    return {"message": f"Terminated {terminated_count} active WebSocket sessions for user {target_username}"}
+
+@app.get("/admin/audit-logs")
+async def get_admin_audit_logs(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0), current_user: str = Depends(get_current_admin)):
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT username, timestamp, ip_address, action, details FROM audit_logs "
+                "ORDER BY id DESC LIMIT %s OFFSET %s",
+                (limit, offset)
+            )
+            logs = cursor.fetchall()
+            
+    formatted_logs = []
+    for lg in logs:
+        formatted_logs.append({
+            "username": lg["username"],
+            "timestamp": lg["timestamp"].isoformat() if lg["timestamp"] else None,
+            "ip_address": lg["ip_address"],
+            "action": lg["action"],
+            "details": lg["details"]
+        })
+    return {"logs": formatted_logs}
+
+@app.get("/admin/settings")
+async def get_admin_settings(current_user: str = Depends(get_current_admin)):
+    settings = {}
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT key, value FROM system_settings")
+            rows = cursor.fetchall()
+            for r in rows:
+                settings[r["key"]] = r["value"]
+    return settings
+
+@app.post("/admin/settings")
+async def save_admin_settings(req: SystemSettingsRequest, request: Request, current_user: str = Depends(get_current_admin)):
+    ip_address = request.client.host if request.client else None
+    
+    settings_dict = {
+        "daily_digest_enabled": "true" if req.daily_digest_enabled else "false",
+        "daily_digest_time": req.daily_digest_time,
+        "daily_digest_email": req.daily_digest_email,
+        "emergency_alert_cooldown": str(req.emergency_alert_cooldown),
+        "broadcast_cooldown": str(req.broadcast_cooldown)
+    }
+    
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            for k, val in settings_dict.items():
+                cursor.execute(
+                    "INSERT INTO system_settings (key, value) VALUES (%s, %s) "
+                    "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                    (k, val)
+                )
+                
+    log_audit_event(current_user, "System Configuration", ip_address, "System settings updated by supervisor")
+    return {"message": "System settings saved successfully"}
+
+
 @app.get("/")
 @app.head("/")
 async def root_endpoint():
@@ -848,6 +1105,17 @@ async def websocket_endpoint(websocket: WebSocket):
             active_connections[username] = set()
         active_connections[username].add(websocket)
         active_statuses[username] = "available"
+        
+        user_agent = websocket.headers.get("user-agent", "Unknown")
+        connected_at = datetime.now().isoformat()
+        if username not in active_connections_meta:
+            active_connections_meta[username] = []
+        active_connections_meta[username].append({
+            "ip": ip_address,
+            "user_agent": user_agent,
+            "connected_at": connected_at,
+            "websocket": websocket
+        })
         
         log_audit_event(username, "Login", ip_address, "WebSocket connection established and authenticated")
         
@@ -1031,6 +1299,13 @@ async def websocket_endpoint(websocket: WebSocket):
                     del active_connections[username]
                     if username in active_statuses:
                         del active_statuses[username]
+            if username in active_connections_meta:
+                active_connections_meta[username] = [
+                    m for m in active_connections_meta[username]
+                    if m["websocket"] != websocket
+                ]
+                if not active_connections_meta[username]:
+                    del active_connections_meta[username]
             
                     log_audit_event(username, "Logout", ip_address, "WebSocket connection closed (User Logout)")
                     await broadcast({
@@ -1058,6 +1333,123 @@ async def broadcast_exclude(exclude_username: str, message: dict):
                 await ws.send_json(message)
             except:
                 pass
+
+# ==================== Daily Digest Scheduler ====================
+async def send_daily_digest_email(email_address: str):
+    logger.info(f"Compiling daily digest stats for {email_address}...")
+    active_users = len(active_connections)
+    uptime = time.time() - start_time
+    
+    stats = {
+        "active_users": active_users,
+        "messages_sent_today": messages_sent_today,
+        "alerts_sent_today": alerts_sent_today,
+        "failed_logins": failed_logins,
+        "system_uptime_seconds": round(uptime, 2)
+    }
+    
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT username, timestamp, ip_address, action, details FROM audit_logs "
+                "ORDER BY id DESC LIMIT 20"
+            )
+            logs = cursor.fetchall()
+            
+    recent_logs = []
+    for lg in logs:
+        recent_logs.append({
+            "username": lg["username"],
+            "timestamp": lg["timestamp"].strftime("%Y-%m-%d %H:%M:%S") if lg["timestamp"] else None,
+            "ip_address": lg["ip_address"],
+            "action": lg["action"],
+            "details": lg["details"]
+        })
+        
+    date_str = date.today().strftime("%B %d, %Y")
+    html_content = get_daily_digest_html(date_str, stats, recent_logs)
+    
+    if email_address and not email_address.endswith(".local") and RESEND_API_KEY:
+        try:
+            response = resend.Emails.send({
+                "from": "Build Right Studios <noreply@buildrightstudios.com>",
+                "to": [email_address],
+                "subject": f"BRS Pager Daily System Digest — {date_str}",
+                "html": html_content
+            })
+            logger.info(f"Daily digest email successfully sent to {email_address}: {response}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to send daily digest email via Resend: {e}")
+            return False
+    else:
+        logger.warning(f"Resend not configured or local email target. Daily digest content logged instead:")
+        logger.info(f"DIGEST TARGET: {email_address}")
+        logger.info(f"STATS: {stats}")
+        logger.info(f"AUDIT LOGS COUNT: {len(recent_logs)}")
+        return True
+
+async def daily_digest_scheduler():
+    logger.info("Daily digest scheduler started.")
+    last_sent_date = None
+    while True:
+        try:
+            enabled = True
+            digest_time = "18:00"
+            digest_email = "admin@buildrightstudios.com"
+            with pool.connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute("SELECT value FROM system_settings WHERE key = 'daily_digest_enabled'")
+                    row = cursor.fetchone()
+                    if row:
+                        enabled = (row["value"] == "true")
+                    cursor.execute("SELECT value FROM system_settings WHERE key = 'daily_digest_time'")
+                    row = cursor.fetchone()
+                    if row:
+                        digest_time = row["value"]
+                    cursor.execute("SELECT value FROM system_settings WHERE key = 'daily_digest_email'")
+                    row = cursor.fetchone()
+                    if row:
+                        digest_email = row["value"]
+            
+            if enabled:
+                now = datetime.now()
+                today = date.today().isoformat()
+                
+                # Parse scheduled time (expects HH:MM format)
+                if ":" in digest_time:
+                    try:
+                        scheduled_hour, scheduled_minute = map(int, digest_time.split(":"))
+                        if now.hour == scheduled_hour and now.minute == scheduled_minute and last_sent_date != today:
+                            logger.info(f"Triggering scheduled daily digest for {today} at {now.isoformat()}")
+                            await send_daily_digest_email(digest_email)
+                            last_sent_date = today
+                    except ValueError:
+                        logger.error(f"Invalid digest scheduled time format in db: {digest_time}")
+        except Exception as e:
+            logger.error(f"Error in daily digest scheduler: {e}")
+        
+        await asyncio.sleep(60)
+
+@app.on_event("startup")
+async def startup_event():
+    asyncio.create_task(daily_digest_scheduler())
+
+@app.post("/admin/digest/trigger")
+async def trigger_daily_digest(current_user: str = Depends(get_current_admin)):
+    digest_email = "admin@buildrightstudios.com"
+    with pool.connection() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT value FROM system_settings WHERE key = 'daily_digest_email'")
+            row = cursor.fetchone()
+            if row:
+                digest_email = row["value"]
+                
+    success = await send_daily_digest_email(digest_email)
+    if success:
+        return {"message": f"Daily digest sent successfully to {digest_email}"}
+    else:
+        raise HTTPException(status_code=500, detail="Failed to send digest email. Check server logs.")
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)

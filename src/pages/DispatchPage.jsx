@@ -13,6 +13,7 @@ import { isAdminRole } from "../utils/permissions";
 import { STATUS_COLORS } from "../utils/constants";
 import { AdminDashboard } from "./AdminDashboard";
 import { SettingsPage } from "./SettingsPage";
+import { EmptyStateConsole } from "../components/EmptyStateConsole";
 
 export const DispatchPage = ({ setView }) => {
   const { auth, handleLogout } = useAuth();
@@ -191,10 +192,11 @@ export const DispatchPage = ({ setView }) => {
         <main className="flex-1 flex flex-col relative overflow-hidden">
           {subView === "chat" && (
             messages.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center px-4 animate-in fade-in duration-1000">
-                <h2 className="text-3xl font-medium tracking-tight text-white mb-3">How can I help today?</h2>
-                <p className="text-slate-400">Type a message, select a user, or trigger an alert to begin.</p>
-              </div>
+              <EmptyStateConsole
+                activeUsersCount={activeUsersCount}
+                myStatus={myStatus}
+                onOpenSidebar={() => setIsSidebarOpen(true)}
+              />
             ) : (
               <div ref={containerRef} className="flex-1 w-full h-full min-h-0 relative px-2 py-6 pr-4">
                 {height > 0 && (
