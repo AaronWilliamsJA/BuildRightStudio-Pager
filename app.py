@@ -888,6 +888,8 @@ async def websocket_endpoint(websocket: WebSocket):
                     "username": username,
                     "typing": is_typing
                 })
+            elif msg["type"] == "ping":
+                await websocket.send_json({"type": "pong"})
     
     except Exception as e:
         logger.error(f"WebSocket error for user {username}: {e}")
