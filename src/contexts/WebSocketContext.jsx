@@ -1,6 +1,6 @@
 import React, { createContext, useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "../hooks/useAuth";
-import { WS_URL } from "../utils/constants";
+import { WS_URL, BACKEND_URL } from "../utils/constants";
 import { playSound } from "../utils/helpers";
 import { 
   formatCallAlert, 
@@ -124,6 +124,19 @@ export const WebSocketProvider = ({ children }) => {
           transitionTo("AUTHENTICATED");
           reconnectAttemptsRef.current = 0;
           hasShownConnectionErrorRef.current = false;
+          
+          // Fetch historical messages from backend
+          fetch(`${BACKEND_URL}/messages`)
+            .then((res) => {
+              if (res.ok) return res.json();
+              throw new Error("Failed to load message history");
+            })
+            .then((data) => {
+              if (data && data.messages) {
+                setMessages(data.messages);
+              }
+            })
+            .catch((err) => console.error("Error fetching message history:", err));
         } else if (msg.type === "active_users") {
           setActiveUsers(msg.users);
         } else if (msg.type === "user_join" || msg.type === "user_left") {
