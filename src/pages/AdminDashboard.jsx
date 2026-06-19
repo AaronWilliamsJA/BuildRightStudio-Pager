@@ -52,22 +52,33 @@ export const AdminDashboard = () => {
       const newMessages = messages.slice(lastMessageLengthRef.current);
       let msgInc = 0;
       let alertInc = 0;
+      let needsRefresh = false;
+      
       newMessages.forEach((m) => {
         if (m.type === "channel_msg" || m.type === "dm" || m.type === "dm_sent") {
           msgInc++;
         } else if (m.type === "call_alert" || m.type === "call_initiated" || m.type === "broadcast") {
           alertInc++;
+        } else if (m.type === "admin_update") {
+          needsRefresh = true;
         }
       });
+      
       if (msgInc > 0 || alertInc > 0) {
         setRealtimeStats((prev) => ({
           messages_sent_today: prev.messages_sent_today + msgInc,
           alerts_sent_today: prev.alerts_sent_today + alertInc,
         }));
       }
+      
+      if (needsRefresh) {
+        fetchStats();
+        fetchUsers();
+        fetchAuditLogs();
+      }
     }
     lastMessageLengthRef.current = messages.length;
-  }, [messages]);
+  }, [messages, fetchStats, fetchUsers, fetchAuditLogs]);
 
 
 
