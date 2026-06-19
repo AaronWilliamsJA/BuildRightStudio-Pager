@@ -6,7 +6,7 @@ import { usePresence } from "../hooks/usePresence";
 import { useDispatch } from "../hooks/useDispatch";
 import { useResize } from "../hooks/useResize";
 import { useWebSocket } from "../hooks/useWebSocket";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { MessageList } from "../components/MessageList";
 import { AlertPanel } from "../components/AlertPanel";
 import { DispatchPanel } from "../components/DispatchPanel";
@@ -14,9 +14,11 @@ import { isAdminRole } from "../utils/permissions";
 import { STATUS_COLORS } from "../utils/constants";
 import { AdminDashboard } from "./AdminDashboard";
 import { SettingsPage } from "./SettingsPage";
+import { ConnectionStatusBar } from "../components/ConnectionStatusBar";
 
 export const DispatchPage = () => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { auth, handleLogout } = useAuth();
   const { toasts } = useNotifications();
   const { connState } = useWebSocket();
@@ -45,7 +47,10 @@ export const DispatchPage = () => {
 
   const [input, setInput] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [subView, setSubView] = useState("chat"); // chat, dashboard, settings
+  
+  const subView = pathname.includes("/admin") 
+    ? "dashboard" 
+    : (pathname.includes("/settings") ? "settings" : "chat");
   
   const listRef = useRef(null);
   const typingTimeoutRef = useRef(null);
@@ -225,7 +230,7 @@ export const DispatchPage = () => {
         {/* Navigation links */}
         <nav className="p-4 space-y-1.5 border-b border-white/5">
           <button
-            onClick={() => { setSubView("chat"); setIsSidebarOpen(false); }}
+            onClick={() => { navigate("/dispatch"); setIsSidebarOpen(false); }}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
               subView === "chat" 
                 ? "bg-indigo-500/10 text-cyan-400 border border-indigo-500/20" 
@@ -238,7 +243,7 @@ export const DispatchPage = () => {
           
           {showDashboardIcon && (
             <button
-              onClick={() => { setSubView("dashboard"); setIsSidebarOpen(false); }}
+              onClick={() => { navigate("/dispatch/admin"); setIsSidebarOpen(false); }}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
                 subView === "dashboard" 
                   ? "bg-indigo-500/10 text-cyan-400 border border-indigo-500/20" 
@@ -251,7 +256,7 @@ export const DispatchPage = () => {
           )}
 
           <button
-            onClick={() => { setSubView("settings"); setIsSidebarOpen(false); }}
+            onClick={() => { navigate("/dispatch/settings"); setIsSidebarOpen(false); }}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
               subView === "settings" 
                 ? "bg-indigo-500/10 text-cyan-400 border border-indigo-500/20" 
@@ -437,6 +442,7 @@ export const DispatchPage = () => {
           )}
         </main>
       </div>
+      <ConnectionStatusBar />
     </div>
   );
 };

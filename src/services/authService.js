@@ -1,11 +1,7 @@
-import { BACKEND_URL } from "../utils/constants";
+import { apiClient } from "./apiClient";
 
 export const login = async (username, password) => {
-  const res = await fetch(`${BACKEND_URL}/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-  });
+  const res = await apiClient.post("/login", { username, password });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw new Error(data?.detail || `Login failed: ${res.statusText}`);
@@ -14,16 +10,12 @@ export const login = async (username, password) => {
 };
 
 export const register = async (username, email, password, role, adminCode) => {
-  const res = await fetch(`${BACKEND_URL}/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      username,
-      email,
-      password,
-      role,
-      admin_code: adminCode,
-    }),
+  const res = await apiClient.post("/register", {
+    username,
+    email,
+    password,
+    role,
+    admin_code: adminCode,
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
@@ -33,11 +25,7 @@ export const register = async (username, email, password, role, adminCode) => {
 };
 
 export const loginWithGoogleToken = async (accessToken) => {
-  const res = await fetch(`${BACKEND_URL}/auth/google`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ token: accessToken }),
-  });
+  const res = await apiClient.post("/auth/google", { token: accessToken });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw new Error(data?.detail || `Google login failed: ${res.statusText}`);

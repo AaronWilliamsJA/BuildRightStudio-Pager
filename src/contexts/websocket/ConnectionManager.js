@@ -49,19 +49,8 @@ export const useConnectionManager = (addToast) => {
     tokenRef.current = token;
     usernameRef.current = currentUsername;
 
-    let deviceId = localStorage.getItem("brs_device_id");
-    if (!deviceId) {
-      deviceId = 'did_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-      localStorage.setItem("brs_device_id", deviceId);
-    }
-
-    let sessionId = sessionStorage.getItem("brs_session_id");
-    if (!sessionId) {
-      sessionId = 'sid_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-      sessionStorage.setItem("brs_session_id", sessionId);
-    }
-
-    const connectionId = 'cid_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    const deviceId = localStorage.getItem("brs_device_id") || undefined;
+    const sessionId = sessionStorage.getItem("brs_session_id") || undefined;
 
     transitionTo("CONNECTING");
     const socket = new WebSocket(WS_URL);
@@ -71,7 +60,7 @@ export const useConnectionManager = (addToast) => {
     socket.onopen = () => {
       transitionTo("CONNECTED");
       transitionTo("AUTHENTICATING");
-      socket.send(JSON.stringify({ token, sessionId, deviceId, connectionId }));
+      socket.send(JSON.stringify({ token, sessionId, deviceId }));
 
       if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
       lastPongRef.current = Date.now();
@@ -99,6 +88,14 @@ export const useConnectionManager = (addToast) => {
           transitionTo("AUTHENTICATED");
           reconnectAttemptsRef.current = 0;
           hasShownConnectionErrorRef.current = false;
+          
+          // Save backend-generated secure UUID session and device IDs
+          if (msg.sessionId) {
+            sessionStorage.setItem("brs_session_id", msg.sessionId);
+          }
+          if (msg.deviceId) {
+            localStorage.setItem("brs_device_id", msg.deviceId);
+          }
         }
         
         if (onMessageRecv) {

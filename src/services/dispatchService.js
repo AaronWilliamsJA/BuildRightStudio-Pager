@@ -1,9 +1,8 @@
-// Dispatch management services stub
+import { apiClient } from "./apiClient";
 import { formatCallAlert, formatBroadcast } from "./websocketService";
-import { BACKEND_URL } from "../utils/constants";
 
 export const fetchMessages = async () => {
-  const res = await fetch(`${BACKEND_URL}/messages`);
+  const res = await apiClient.get("/messages");
   if (!res.ok) {
     throw new Error(`Failed to fetch messages: ${res.statusText}`);
   }

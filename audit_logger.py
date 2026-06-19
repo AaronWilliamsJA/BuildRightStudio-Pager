@@ -4,8 +4,8 @@ import logging
 logger = logging.getLogger("pager-audit")
 
 def log_audit_event(username: Optional[str], action: str, ip_address: Optional[str], details: Optional[str]):
-    # Import locally to avoid circular dependencies
-    from app import pool, broadcast
+    from backend.core.database import pool
+    from backend.core.state import broadcast
     import asyncio
     from datetime import datetime, timezone
     

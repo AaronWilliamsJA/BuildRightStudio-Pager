@@ -41,6 +41,10 @@ export const usePresenceManager = (username, addToast, wsRef) => {
             return u;
           });
         }
+        if (prev.length >= 1000) {
+          console.warn("[PresenceManager] Active users limit (1000) reached. Ignoring join event.");
+          return prev;
+        }
         return [...prev, { username: msg.username, role: msg.role || "Field Responder", status: msg.status || "available" }];
       });
     } else if (msg.type === "user_left") {

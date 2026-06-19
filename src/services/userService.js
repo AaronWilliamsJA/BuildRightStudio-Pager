@@ -1,7 +1,7 @@
-import { BACKEND_URL } from "../utils/constants";
+import { apiClient } from "./apiClient";
 
 export const fetchUsers = async () => {
-  const res = await fetch(`${BACKEND_URL}/users`);
+  const res = await apiClient.get("/users");
   if (!res.ok) {
     throw new Error(`Failed to fetch users: ${res.statusText}`);
   }

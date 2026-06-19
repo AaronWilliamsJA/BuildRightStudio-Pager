@@ -62,6 +62,8 @@ function PagerAppContent() {
       <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
       <Route path="/status" element={<StatusPage />} />
       <Route path="/dispatch" element={<ProtectedRoute><DispatchPage /></ProtectedRoute>} />
+      <Route path="/dispatch/admin" element={<ProtectedRoute><DispatchPage /></ProtectedRoute>} />
+      <Route path="/dispatch/settings" element={<ProtectedRoute><DispatchPage /></ProtectedRoute>} />
       {/* Fallback to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
