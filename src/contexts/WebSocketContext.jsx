@@ -9,7 +9,7 @@ import { fetchMessages } from "../services/dispatchService";
 export const WebSocketContext = createContext(null);
 
 export const WebSocketProvider = ({ children }) => {
-  const { auth, addToast } = useAuth();
+  const { auth, addToast, handleLogout } = useAuth();
   const [lastSessionUpdate, setLastSessionUpdate] = React.useState(null);
 
   const connection = useConnectionManager(addToast);
@@ -62,6 +62,9 @@ export const WebSocketProvider = ({ children }) => {
       handleMessageRecv(msg, currentUsername);
     } else if (msg.type === "error") {
       addToast("error", "Server Error", msg.message || "An unexpected error occurred");
+      if (msg.message === "Invalid token" || msg.message === "Session replaced by new connection") {
+        handleLogout(wsRef, setMessages, setSelectedUser, null, setMyStatus, setTypingUsers, null, null);
+      }
     } else if (msg.type === "session_update") {
       console.log(`[WebSocket] Session update: ${msg.username} ${msg.action}`);
       setLastSessionUpdate(msg);
@@ -77,7 +80,12 @@ export const WebSocketProvider = ({ children }) => {
     handlePresenceMessage,
     handleAlertMessage,
     handleMessageRecv,
-    addToast
+    addToast,
+    handleLogout,
+    wsRef,
+    setSelectedUser,
+    setMyStatus,
+    setTypingUsers
   ]);
 
   useEffect(() => {
