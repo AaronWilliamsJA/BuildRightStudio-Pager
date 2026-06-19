@@ -21,7 +21,11 @@ export const usePresenceManager = (username, addToast, wsRef) => {
 
   const handlePresenceMessage = useCallback((msg, currentUsername) => {
     if (msg.type === "active_users") {
-      setActiveUsers(msg.users);
+      // Deduplicate by username and limit to 1000 users to prevent UI freezes
+      const uniqueUsers = [...new Map(
+        msg.users.map(u => [u.username || u, u])
+      ).values()].slice(0, 1000);
+      setActiveUsers(uniqueUsers);
     } else if (msg.type === "user_join") {
       if (msg.username !== currentUsername) {
         addToast("success", "User Joined", `${msg.username} has joined dispatch`, "RiUserAddLine");

@@ -10,6 +10,7 @@ export const useConnectionManager = (addToast) => {
   const reconnectTimeoutRef = useRef(null);
   const heartbeatIntervalRef = useRef(null);
   const hasShownConnectionErrorRef = useRef(false);
+  const lastPongRef = useRef(Date.now());
   
   const tokenRef = useRef(null);
   const usernameRef = useRef(null);
@@ -73,8 +74,14 @@ export const useConnectionManager = (addToast) => {
       socket.send(JSON.stringify({ token, sessionId, deviceId, connectionId }));
 
       if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
+      lastPongRef.current = Date.now();
       heartbeatIntervalRef.current = setInterval(() => {
         if (socket.readyState === WebSocket.OPEN) {
+          if (Date.now() - lastPongRef.current > 60000) {
+            console.warn("[WebSocket] Missed heartbeat pong. Closing connection.");
+            socket.close();
+            return;
+          }
           socket.send(JSON.stringify({ type: "ping" }));
         }
       }, 30000);
@@ -83,7 +90,10 @@ export const useConnectionManager = (addToast) => {
     socket.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
-        if (msg.type === "pong") return;
+        if (msg.type === "pong") {
+          lastPongRef.current = Date.now();
+          return;
+        }
 
         if (msg.type === "authenticated") {
           transitionTo("AUTHENTICATED");

@@ -11,22 +11,8 @@ from typing import Dict, Set, Optional
 import uvicorn
 import os
 import time
-def load_env_file(filepath=".env"):
-    if os.path.exists(filepath):
-        with open(filepath, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if "=" in line:
-                    key, val = line.split("=", 1)
-                    key = key.strip()
-                    val = val.strip()
-                    if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
-                        val = val[1:-1]
-                    os.environ[key] = val
-
-load_env_file()
+from dotenv import load_dotenv
+load_dotenv()
 import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -99,15 +85,15 @@ resend.api_key = RESEND_API_KEY
 # Setup Database Connection Pool
 pool = ConnectionPool(
     conninfo=DATABASE_URL,
-    min_size=1,
-    max_size=10,
+    min_size=5,
+    max_size=20,
     kwargs={"row_factory": dict_row}
 )
 
 ph = PasswordHasher()
 
 # CORS configuration
-CORS_ORIGINS_STR = os.getenv("CORS_ORIGINS", "http://localhost:3000,https://dispatch-cjus.vercel.app,https://daddymommyfinger.xyz,https://www.daddymommyfinger.xyz")
+CORS_ORIGINS_STR = os.getenv("CORS_ORIGINS", "")
 CORS_ORIGINS = [orig.strip() for orig in CORS_ORIGINS_STR.split(",") if orig.strip()]
 
 app.add_middleware(RateLimitMiddleware)

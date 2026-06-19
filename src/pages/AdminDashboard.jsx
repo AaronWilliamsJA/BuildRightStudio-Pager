@@ -143,21 +143,14 @@ export const AdminDashboard = () => {
 
   // Initial load
   useEffect(() => {
-    const loadAll = async () => {
-      setLoading(true);
-      await Promise.all([fetchStats(), fetchUsers(), fetchAuditLogs(), fetchSettings()]);
-      setLoading(false);
-    };
-    loadAll();
+    // Fire all fetches independently so the dashboard renders partially
+    // without waiting for the slowest endpoint.
+    setLoading(false);
+    fetchStats();
+    fetchUsers();
+    fetchAuditLogs();
+    fetchSettings();
   }, [fetchStats, fetchUsers, fetchAuditLogs, fetchSettings]);
-
-  // Stats polling
-  useEffect(() => {
-    const interval = setInterval(() => {
-      fetchStats();
-    }, 5000);
-    return () => clearInterval(interval);
-  }, [fetchStats]);
 
   // Instantly fetch stats when activeUsers or session connections update
   useEffect(() => {

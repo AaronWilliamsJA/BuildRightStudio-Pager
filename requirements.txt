@@ -9,3 +9,4 @@ resend==0.7.0
 psycopg[binary]
 google-auth
 psycopg-pool
+python-dotenv
