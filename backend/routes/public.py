@@ -14,6 +14,14 @@ async def root_endpoint():
     """Root endpoint for health checks"""
     return {"status": "healthy", "service": "pager-api"}
 
+@router.get("/riot.txt")
+@router.head("/riot.txt")
+async def riot_verification():
+    """Riot Games ownership verification"""
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse("2a7f4824-7ebc-4d9c-8b52-fcf2512b5cd6")
+
+
 @router.get("/api/public-status")
 async def get_public_status():
     """Return public system status and resource metrics for status page"""
