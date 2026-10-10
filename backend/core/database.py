@@ -1,122 +1,71 @@
+"""Postgres access helpers.
+
+The pool is synchronous (psycopg 3). HTTP handlers are plain ``def`` functions,
+so FastAPI runs them in its thread pool. Async code (the WebSocket gateway and
+background loops) must go through :func:`run` so a query never blocks the
+event loop.
+"""
+import asyncio
+from contextlib import contextmanager
+
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
-from backend.core.config import DATABASE_URL, logger
 
-# Setup Database Connection Pool
+from backend.core.config import DATABASE_URL, DB_POOL_MIN, DB_POOL_MAX, logger
+
 pool = ConnectionPool(
     conninfo=DATABASE_URL,
-    min_size=5,
-    max_size=20,
-    kwargs={"row_factory": dict_row}
+    min_size=DB_POOL_MIN,
+    max_size=DB_POOL_MAX,
+    # prepare_threshold=None keeps us compatible with PgBouncer / Supabase poolers.
+    kwargs={"row_factory": dict_row, "prepare_threshold": None},
+    # Render free instances sleep; drop dead connections instead of erroring.
+    check=ConnectionPool.check_connection,
+    max_idle=300,
+    open=False,
+    name="pager-pool",
 )
 
-def init_db():
-    logger.info("Initializing database schema and migrations...")
+
+def open_pool():
+    pool.open(wait=True, timeout=30)
+    logger.info("Database pool opened (min=%s max=%s)", DB_POOL_MIN, DB_POOL_MAX)
+
+
+def close_pool():
+    pool.close()
+
+
+def fetch_one(sql: str, params=None):
     with pool.connection() as conn:
-        conn.autocommit = True
-        with conn.cursor() as cursor:
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS users (
-                    username TEXT PRIMARY KEY,
-                    password_hash TEXT NOT NULL,
-                    email TEXT,
-                    role TEXT DEFAULT 'Field Responder',
-                    admin_code TEXT,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            ''')
-            
-            # Add new columns for email verification if they don't exist
-            try:
-                cursor.execute("ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT FALSE")
-            except Exception:
-                pass # ignore if exists
-        
-            try:
-                cursor.execute("ALTER TABLE users ADD COLUMN verification_token TEXT")
-            except Exception:
-                pass
-                
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS messages (
-                    id SERIAL PRIMARY KEY,
-                    type TEXT,
-                    sender TEXT,
-                    role TEXT,
-                    target TEXT,
-                    content TEXT,
-                    timestamp TEXT
-                )
-            ''')
+        return conn.execute(sql, params).fetchone()
 
-            # Create refresh_tokens table
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS refresh_tokens (
-                    token TEXT PRIMARY KEY,
-                    username TEXT NOT NULL,
-                    expires_at TIMESTAMP NOT NULL,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            ''')
 
-            # Create user_sessions table
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS user_sessions (
-                    id UUID PRIMARY KEY,
-                    username TEXT NOT NULL,
-                    user_agent TEXT,
-                    ip_address TEXT,
-                    last_active TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            ''')
+def fetch_all(sql: str, params=None) -> list:
+    with pool.connection() as conn:
+        return conn.execute(sql, params).fetchall()
 
-            # Create login_attempts table
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS login_attempts (
-                    username TEXT PRIMARY KEY,
-                    attempts INTEGER DEFAULT 0,
-                    lockout_until TIMESTAMP
-                )
-            ''')
 
-            # Create audit_logs table
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS audit_logs (
-                    id SERIAL PRIMARY KEY,
-                    user_id TEXT,
-                    username TEXT,
-                    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    ip_address TEXT,
-                    action TEXT NOT NULL,
-                    details TEXT
-                )
-            ''')
-            # Add is_banned column if it doesn't exist
-            try:
-                cursor.execute("ALTER TABLE users ADD COLUMN is_banned BOOLEAN DEFAULT FALSE")
-            except Exception:
-                pass
+def fetch_value(sql: str, params=None, default=None):
+    row = fetch_one(sql, params)
+    if not row:
+        return default
+    return next(iter(row.values()))
 
-            # Create system_settings table
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS system_settings (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
-                )
-            ''')
-            
-            # Seed default system settings
-            default_settings = {
-                "daily_digest_enabled": "true",
-                "daily_digest_time": "18:00",
-                "daily_digest_email": "admin@buildrightstudios.com",
-                "emergency_alert_cooldown": "5",
-                "broadcast_cooldown": "5"
-            }
-            for k, val in default_settings.items():
-                cursor.execute(
-                    "INSERT INTO system_settings (key, value) VALUES (%s, %s) "
-                    "ON CONFLICT (key) DO NOTHING",
-                    (k, val)
-                )
+
+def execute(sql: str, params=None) -> int:
+    with pool.connection() as conn:
+        return conn.execute(sql, params).rowcount
+
+
+@contextmanager
+def transaction():
+    """Yield a connection inside a transaction (committed on success)."""
+    with pool.connection() as conn:
+        with conn.transaction():
+            yield conn
+
+
+async def run(fn, *args, **kwargs):
+    """Run a blocking DB function off the event loop."""
+    return await asyncio.to_thread(fn, *args, **kwargs)

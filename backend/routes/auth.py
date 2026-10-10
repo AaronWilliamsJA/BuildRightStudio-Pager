@@ -1,376 +1,310 @@
-import uuid
+"""Registration, login, sessions and account recovery."""
 import re
-import urllib.request
-import json
-from datetime import datetime, timedelta
+import uuid
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Depends, Request, BackgroundTasks
-from fastapi.responses import HTMLResponse
+
+import httpx
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from backend.core.config import logger, RESEND_API_KEY, GOOGLE_CLIENT_ID
-from backend.core.database import pool
+from backend.core import config
+from backend.core.config import ADMIN_CODE, ALL_ROLES, EMAIL_ENABLED, FRONTEND_URL, GOOGLE_CLIENT_ID, logger
+from backend.core.deps import Principal, current_user, http_error
+from backend.core.hub import hub
+from backend.core.net import client_ip, user_agent
 from backend.core.security import (
-    ph, create_token, create_refresh_token, verify_token, validate_password_strength
+    constant_time_equals, hash_password, password_needs_rehash, password_problem, username_problem,
+    verify_password,
 )
-from backend.services.user_service import (
-    check_login_lockout, record_failed_login, record_successful_login,
-    record_session, get_user_role, user_roles_cache, registered_users_cache, invalidate_user_cache
-)
-from backend.services.email_service import send_verification_email, send_welcome_email_google
-from audit_logger import log_audit_event
-from argon2.exceptions import VerifyMismatchError
-import backend.core.state as state
+from backend.services import audit, auth_tokens, email_service, email_templates, sessions
+from backend.services import users as users_svc
+from backend.services.sessions import AuthError
 
 router = APIRouter()
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
-# Models
-class User(BaseModel):
-    username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_\-]+$")
-    password: str = Field(..., min_length=8, max_length=128)
+
+class RegisterRequest(BaseModel):
+    username: str = Field(..., max_length=64)
     email: str = Field(..., max_length=255)
+    password: str = Field(..., max_length=256)
     role: str = Field("Field Responder", max_length=50)
-    admin_code: Optional[str] = Field(None, max_length=100)
+    admin_code: Optional[str] = Field(None, max_length=200)
+
 
 class LoginRequest(BaseModel):
-    username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_\-]+$")
-    password: str = Field(..., min_length=8, max_length=128)
+    username: str = Field(..., max_length=255, description="Username or email")
+    password: str = Field(..., max_length=256)
 
-class Token(BaseModel):
-    access_token: str
-    token_type: str
-    username: str
-    role: str = "Field Responder"
-    refresh_token: Optional[str] = None
 
-class GoogleLoginRequest(BaseModel):
-    token: str
+class TokenRequest(BaseModel):
+    token: str = Field(..., max_length=4096)
+
 
 class RefreshRequest(BaseModel):
-    refresh_token: str
+    refresh_token: str = Field(..., max_length=4096)
 
-class ForgotPasswordRequest(BaseModel):
-    email: str
+
+class EmailRequest(BaseModel):
+    email: str = Field(..., max_length=255)
+
 
 class ResetPasswordRequest(BaseModel):
-    token: str
-    new_password: str
+    token: str = Field(..., max_length=512)
+    new_password: str = Field(..., max_length=256)
 
-@router.post("/register", response_model=Token)
-async def register(user: User, request: Request, background_tasks: BackgroundTasks):
-    logger.info(f"Registration attempt for username: {user.username}")
-    
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT username FROM users WHERE username = %s", (user.username,))
-            if cursor.fetchone():
-                logger.warning(f"Registration failed: user {user.username} already exists")
-                raise HTTPException(status_code=400, detail="User already exists")
-                
-            if user.role != "Field Responder":
-                admin_code_env = os.getenv("ADMIN_CODE")
-                if not admin_code_env or user.admin_code != admin_code_env:
-                    logger.warning(f"Registration failed: invalid admin passcode for {user.username}")
-                    raise HTTPException(status_code=403, detail="Invalid Admin Passcode")
-                    
-            # Password Strength Validation
-            if not validate_password_strength(user.password):
-                raise HTTPException(
-                    status_code=400,
-                    detail="Password is too weak. Must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
-                )
-            
-            password_hash = ph.hash(user.password)
-            email = user.email
-            verification_token = str(uuid.uuid4())
-            
-            cursor.execute(
-                "INSERT INTO users (username, password_hash, email, role, is_verified, verification_token) VALUES (%s, %s, %s, %s, FALSE, %s)",
-                (user.username, password_hash, email, user.role, verification_token)
-            )
-            
-            # Update caches
-            invalidate_user_cache(user.username)
-            user_roles_cache[user.username] = user.role
-            global registered_users_cache
-            # Re-seed registered cache
-            if state := globals().get("registered_users_cache"):
-                state.append(user.username)
 
-    background_tasks.add_task(send_verification_email, email, user.username, verification_token)
-    
-    access_token = create_token(user.username)
-    refresh_token = create_refresh_token(user.username)
-    
-    # Record device session
-    user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
-    sess_id = uuid.uuid4()
-    record_session(user.username, user_agent, ip_address, sess_id)
-    
-    log_audit_event(user.username, "Registration", ip_address, f"Local user registered as role: {user.role}")
-    
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., max_length=256)
+    new_password: str = Field(..., max_length=256)
+
+
+def _frontend(path: str) -> str:
+    return f"{FRONTEND_URL}/#{path}"
+
+
+def _send_verification(user: dict):
+    token = auth_tokens.create(user["id"], auth_tokens.VERIFY_EMAIL)
+    url = _frontend(f"/verify-email?token={token}")
+    email_service.send(user["email"], "Verify your account - Build Right Studios Pager",
+                       email_templates.verification_email(user["username"], url))
+
+
+@router.get("/config")
+def public_config():
+    """Feature flags the frontend uses to show or hide integrations."""
     return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "username": user.username,
-        "role": user.role,
-        "refresh_token": refresh_token
+        "google_client_id": GOOGLE_CLIENT_ID,
+        "email_verification": EMAIL_ENABLED,
+        "push_public_key": config.VAPID_PUBLIC_KEY if config.PUSH_ENABLED else None,
+        "voice_enabled": config.VOICE_ENABLED,
+        "sms_enabled": bool(config.SMS_ENABLED),
+        "admin_registration": bool(ADMIN_CODE),
+        "roles": list(ALL_ROLES),
     }
 
-@router.get("/verify", response_class=HTMLResponse)
-async def verify_email(token: str, request: Request):
-    logger.info("Email verification requested")
-    ip_address = request.client.host if request.client else None
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT username FROM users WHERE verification_token = %s", (token,))
-            row = cursor.fetchone()
-            
-            if not row:
-                logger.warning("Email verification failed: token not found")
-                log_audit_event(None, "Email Verification Failed", ip_address, f"Invalid token used: {token}")
-                return "<h1>Invalid or expired verification link.</h1>"
-                
-            username = row["username"]
-            cursor.execute("UPDATE users SET is_verified = TRUE, verification_token = NULL WHERE username = %s", (username,))
-            logger.info(f"User {username} successfully verified email")
-            log_audit_event(username, "Email Verified", ip_address, "User email verification completed successfully")
-            
-    return f"""
-    <html>
-        <body style="font-family: sans-serif; text-align: center; margin-top: 50px; background-color: #0f172a; color: white;">
-            <h1 style="color: #22d3ee;">Email Verified Successfully!</h1>
-            <p>Welcome to Dispatch, {username}. You may now close this window and log in to the app.</p>
-            <br/>
-            <a href="https://dispatch-cjus.vercel.app" style="color: #22d3ee;">Go to Pager App</a>
-        </body>
-    </html>
-    """
 
-@router.post("/auth/google", response_model=Token)
-async def google_login(req: GoogleLoginRequest, request: Request, background_tasks: BackgroundTasks):
-    logger.info("Google OAuth login requested")
+@router.post("/auth/register")
+@router.post("/register", include_in_schema=False)
+def register(body: RegisterRequest, request: Request, background: BackgroundTasks):
+    ip = client_ip(request)
+    username = body.username.strip()
+    email = body.email.strip().lower()
+    problem = username_problem(username) or password_problem(body.password)
+    if problem:
+        raise http_error(400, problem, "invalid_input")
+    if not EMAIL_RE.match(email):
+        raise http_error(400, "Enter a valid email address.", "invalid_input")
+    role = body.role if body.role in ALL_ROLES else "Field Responder"
+    if role != "Field Responder":
+        if not ADMIN_CODE or not constant_time_equals(body.admin_code or "", ADMIN_CODE):
+            audit.log(None, "Failed Registration", ip, f"Invalid admin passcode for {username}", username=username)
+            raise http_error(403, "Invalid admin passcode.", "invalid_admin_code")
+    if users_svc.username_taken(username):
+        raise http_error(409, "That username is already taken.", "username_taken")
+    if users_svc.get_by_email(email):
+        raise http_error(409, "An account with this email already exists. Try signing in or resetting your password.",
+                         "email_taken")
+
+    user = users_svc.create(username, email, hash_password(body.password), role, verified=not EMAIL_ENABLED)
+    audit.log(user, "Registration", ip, f"Registered as {role}")
+    hub.emit_threadsafe("USER_CREATE", users_svc.public(user))
+
+    if EMAIL_ENABLED:
+        background.add_task(_send_verification, user)
+        return {"status": "verification_required", "email": email}
+    return {"status": "ok", **sessions.issue(user, user_agent(request), ip)}
+
+
+@router.post("/auth/verify-email")
+def verify_email(body: TokenRequest, request: Request):
+    user_id = auth_tokens.consume(body.token, auth_tokens.VERIFY_EMAIL)
+    if not user_id:
+        raise http_error(400, "This verification link is invalid or has expired.", "invalid_token")
+    users_svc.mark_verified(user_id)
+    user = users_svc.get(user_id)
+    audit.log(user, "Email Verified", client_ip(request), "Email verification completed")
+    if not user or user.get("is_banned"):
+        raise http_error(403, "This account is suspended.", "banned")
+    return sessions.issue(user, user_agent(request), client_ip(request))
+
+
+@router.get("/verify", include_in_schema=False)
+def legacy_verify_link(token: str = ""):
+    """Old emailed links pointed at the API; hand them to the frontend."""
+    return RedirectResponse(_frontend(f"/verify-email?token={token}"), status_code=302)
+
+
+@router.post("/auth/resend-verification")
+def resend_verification(body: EmailRequest, background: BackgroundTasks):
+    user = users_svc.get_by_email(body.email.strip())
+    if user and not user.get("is_verified") and EMAIL_ENABLED:
+        background.add_task(_send_verification, user)
+    return {"message": "If that account needs verification, a new link is on its way."}
+
+
+@router.post("/auth/login")
+@router.post("/login", include_in_schema=False)
+def login(body: LoginRequest, request: Request):
+    ip = client_ip(request)
+    identifier = body.username.strip()
+    locked = auth_tokens.lockout_remaining(identifier, ip)
+    if locked:
+        raise http_error(429, f"Too many failed attempts. Try again in {max(1, locked // 60)} minute(s).", "locked_out")
+
+    user = users_svc.get_by_login(identifier)
+    if not user or not verify_password(user["password_hash"], body.password):
+        auth_tokens.record_failure(identifier, ip)
+        audit.log(user, "Failed Login", ip, f"Bad credentials for '{identifier[:64]}'", username=identifier[:64])
+        raise http_error(401, "Invalid username or password.", "invalid_credentials")
+    if user.get("is_banned"):
+        audit.log(user, "Failed Login", ip, "Banned account attempted login")
+        raise http_error(403, "This account is suspended.", "banned")
+    if EMAIL_ENABLED and not user.get("is_verified"):
+        raise http_error(403, "Please verify your email first. Check your inbox for the link.", "email_not_verified")
+
+    auth_tokens.clear_failures(identifier, ip)
+    if password_needs_rehash(user["password_hash"]):
+        users_svc.set_password(user["id"], hash_password(body.password))
+    audit.log(user, "Login", ip, "Password login")
+    return sessions.issue(user, user_agent(request), ip)
+
+
+def _google_identity(access_token: str) -> dict:
+    if not GOOGLE_CLIENT_ID:
+        raise http_error(400, "Google sign-in is not configured.", "google_disabled")
     try:
-        req_auth = urllib.request.Request("https://www.googleapis.com/oauth2/v3/userinfo")
-        req_auth.add_header("Authorization", f"Bearer {req.token}")
-        with urllib.request.urlopen(req_auth) as response:
-            idinfo = json.loads(response.read().decode())
-    except Exception as e:
-        logger.error(f"Google login authentication failed: {e}")
-        raise HTTPException(status_code=401, detail=f"Invalid Google access token: {str(e)}")
-        
-    email = idinfo.get('email')
-    if not email:
-        logger.warning("Google login failed: token lacks email")
-        raise HTTPException(status_code=400, detail="Google token does not contain email")
-        
-    name = idinfo.get('name', email.split('@')[0])
-    is_new_registration = False
-    
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT * FROM users WHERE email = %s", (email,))
-            user = cursor.fetchone()
-            
-            if not user:
-                is_new_registration = True
-                cursor.execute("SELECT * FROM users WHERE username = %s", (name,))
-                if cursor.fetchone():
-                    name = f"{name}_{str(uuid.uuid4())[:6]}"
-                    
-                dummy_hash = ph.hash(f"google_oauth_dummy_{uuid.uuid4()}")
-                cursor.execute(
-                    "INSERT INTO users (username, password_hash, email, role, is_verified) VALUES (%s, %s, %s, %s, TRUE) RETURNING *",
-                    (name, dummy_hash, email, "Field Responder")
-                )
-                user = cursor.fetchone()
-                
-                invalidate_user_cache(name)
-                user_roles_cache[name] = "Field Responder"
-                
-                background_tasks.add_task(send_welcome_email_google, email, name)
-                
-    username = user["username"]
-    role = user["role"]
-    access_token = create_token(username)
-    refresh_token = create_refresh_token(username)
-    
-    # Record device session
-    user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
-    sess_id = uuid.uuid4()
-    record_session(username, user_agent, ip_address, sess_id)
-    
-    if is_new_registration:
-        log_audit_event(username, "Registration", ip_address, "User registered via Google OAuth")
+        info = httpx.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": access_token}, timeout=10)
+        if info.status_code != 200:
+            raise http_error(401, "Google sign-in failed. Please try again.", "google_invalid")
+        claims = info.json()
+        # The token must have been issued to *our* OAuth client, not any other app.
+        if GOOGLE_CLIENT_ID not in (claims.get("aud"), claims.get("azp")):
+            raise http_error(401, "Google token was not issued for this app.", "google_audience")
+        if str(claims.get("email_verified")).lower() != "true" or not claims.get("email"):
+            raise http_error(401, "Your Google account email is not verified.", "google_unverified")
+        profile = {}
+        try:
+            resp = httpx.get("https://www.googleapis.com/oauth2/v3/userinfo",
+                             headers={"Authorization": f"Bearer {access_token}"}, timeout=10)
+            if resp.status_code == 200:
+                profile = resp.json()
+        except httpx.HTTPError:
+            pass
+        return {"email": claims["email"].lower(), "name": profile.get("name") or claims["email"].split("@")[0]}
+    except httpx.HTTPError as exc:
+        logger.error("Google verification error: %s", exc)
+        raise http_error(502, "Could not reach Google. Please try again.", "google_unreachable")
+
+
+@router.post("/auth/google")
+def google_login(body: TokenRequest, request: Request, background: BackgroundTasks):
+    ip = client_ip(request)
+    identity = _google_identity(body.token)
+    user = users_svc.get_by_email(identity["email"])
+    if not user:
+        username = users_svc.unique_username(identity["name"].replace(" ", ""))
+        user = users_svc.create(username, identity["email"], hash_password(uuid.uuid4().hex + "Aa1!"),
+                                verified=True, provider="google")
+        audit.log(user, "Registration", ip, "Registered via Google")
+        hub.emit_threadsafe("USER_CREATE", users_svc.public(user))
+        background.add_task(email_service.send, identity["email"], "Welcome to Build Right Studios Pager",
+                            email_templates.welcome_email(user["username"], FRONTEND_URL))
     else:
-        log_audit_event(username, "Login", ip_address, "User logged in via Google OAuth")
-        
-    return Token(
-        access_token=access_token, 
-        token_type="bearer", 
-        username=username, 
-        role=role,
-        refresh_token=refresh_token
-    )
+        if user.get("is_banned"):
+            raise http_error(403, "This account is suspended.", "banned")
+        if not user.get("is_verified"):
+            users_svc.mark_verified(user["id"])  # Google has proven ownership of the address.
+            user = users_svc.get(user["id"])
+        audit.log(user, "Login", ip, "Google login")
+    return sessions.issue(user, user_agent(request), ip)
 
-@router.post("/login", response_model=Token)
-async def login(user: LoginRequest, request: Request):
-    logger.info(f"Login attempt for user: {user.username}")
-    ip_address = request.client.host if request.client else None
-    
-    lockout_until = check_login_lockout(user.username)
-    if lockout_until:
-        retry_after = int((lockout_until - datetime.utcnow()).total_seconds())
-        logger.warning(f"Login rejected: user {user.username} is locked out")
-        log_audit_event(user.username, "Failed Login", ip_address, f"Rejected login: locked out for {retry_after}s")
-        raise HTTPException(
-            status_code=429, 
-            detail=f"Too many failed login attempts. Please try again in {retry_after} seconds."
-        )
 
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT password_hash, role, is_verified FROM users WHERE username = %s", (user.username,))
-            row = cursor.fetchone()
-            
-    if not row:
-        state.failed_logins += 1
-        record_failed_login(user.username)
-        log_audit_event(user.username, "Failed Login", ip_address, f"User {user.username} not found")
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-        
-    if not row.get("is_verified", True):
-        log_audit_event(user.username, "Failed Login", ip_address, "Attempted login on unverified account")
-        raise HTTPException(status_code=403, detail="Please check your email to verify your account first.")
-        
+@router.post("/auth/refresh")
+def refresh(body: RefreshRequest, request: Request):
+    ip, ua = client_ip(request), user_agent(request)
     try:
-        ph.verify(row["password_hash"], user.password)
-    except VerifyMismatchError:
-        state.failed_logins += 1
-        record_failed_login(user.username)
-        log_audit_event(user.username, "Failed Login", ip_address, "Incorrect password provided")
-        raise HTTPException(status_code=401, detail="Invalid credentials")
-    
-    record_successful_login(user.username)
-    
-    user_roles_cache[user.username] = row["role"]
-    
-    access_token = create_token(user.username)
-    refresh_token = create_refresh_token(user.username)
-    
-    user_agent = request.headers.get("user-agent")
-    sess_id = uuid.uuid4()
-    record_session(user.username, user_agent, ip_address, sess_id)
-    
-    log_audit_event(user.username, "Login", ip_address, "Successful local credentials login")
-    
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "username": user.username,
-        "role": row["role"],
-        "refresh_token": refresh_token
-    }
+        return sessions.rotate(body.refresh_token, ua, ip)
+    except AuthError as exc:
+        if exc.code == "invalid_refresh":
+            upgraded = sessions.upgrade_legacy(body.refresh_token, ua, ip)
+            if upgraded:
+                return upgraded
+        raise http_error(exc.status, exc.message, exc.code)
 
-@router.post("/auth/refresh", response_model=Token)
-async def refresh_token_route(req: RefreshRequest):
-    logger.info("Refresh token requested")
-    username = verify_token(req.refresh_token, expected_type="refresh")
-    if not username:
-        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
-        
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT token FROM refresh_tokens WHERE token = %s AND username = %s", (req.refresh_token, username))
-            if not cursor.fetchone():
-                raise HTTPException(status_code=401, detail="Refresh token has been revoked")
-                
-            cursor.execute("SELECT role FROM users WHERE username = %s", (username,))
-            user_row = cursor.fetchone()
-            role = user_row["role"] if user_row else "Field Responder"
-            user_roles_cache[username] = role
 
-    new_access_token = create_token(username)
-    return {
-        "access_token": new_access_token,
-        "token_type": "bearer",
-        "username": username,
-        "role": role,
-        "refresh_token": req.refresh_token
-    }
+@router.post("/auth/logout")
+def logout(request: Request, user: Principal = Depends(current_user)):
+    sessions.revoke(user.session_id, "logout")
+    audit.log(user, "Logout", client_ip(request), "Signed out")
+    return {"ok": True}
+
+
+@router.get("/auth/sessions")
+def list_sessions(user: Principal = Depends(current_user)):
+    return {"sessions": sessions.list_for_user(user.id, user.session_id)}
+
+
+@router.delete("/auth/sessions/{session_id}")
+def revoke_session(session_id: str, request: Request, user: Principal = Depends(current_user)):
+    owned = {s["id"] for s in sessions.list_for_user(user.id)}
+    if session_id not in owned:
+        raise http_error(404, "Session not found.", "not_found")
+    sessions.revoke(session_id, "revoked_by_user")
+    audit.log(user, "Session Revoked", client_ip(request), f"Signed out session {session_id[:8]}")
+    return {"ok": True}
+
+
+@router.post("/auth/sessions/revoke-others")
+def revoke_other_sessions(request: Request, user: Principal = Depends(current_user)):
+    count = sessions.revoke_all(user.id, except_session=user.session_id, reason="revoked_by_user")
+    audit.log(user, "Session Revoked", client_ip(request), f"Signed out {count} other session(s)")
+    return {"revoked": count}
+
+
+def _send_reset(user: dict):
+    token = auth_tokens.create(user["id"], auth_tokens.RESET_PASSWORD)
+    url = _frontend(f"/reset-password?token={token}")
+    email_service.send(user["email"], "Reset your password - Build Right Studios Pager",
+                       email_templates.password_reset_email(user["username"], url))
+
 
 @router.post("/auth/forgot-password")
-async def forgot_password(req: ForgotPasswordRequest, background_tasks: BackgroundTasks):
-    logger.info(f"Password reset requested for email: {req.email}")
-    
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT username, verification_token FROM users WHERE email = %s", (req.email,))
-            row = cursor.fetchone()
-            
-    if not row:
-        return {"message": "If the email is registered, a password reset link has been sent."}
-        
-    username = row["username"]
-    reset_token = str(uuid.uuid4())
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("UPDATE users SET verification_token = %s WHERE username = %s", (reset_token, username))
-            
-    def send_reset_email(user_email, username, r_token):
-        try:
-            if user_email and not user_email.endswith(".local") and RESEND_API_KEY:
-                reset_link = f"https://dispatch-cjus.vercel.app/reset-password?token={r_token}"
-                html_content = f"""
-                <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
-                    <h2>Password Reset Request</h2>
-                    <p>Hello {username},</p>
-                    <p>We received a request to reset your password. Click the link below to set a new password. This link will expire in 24 hours.</p>
-                    <br/>
-                    <a href="{reset_link}" style="background-color: #f43f5e; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Reset Password</a>
-                    <br/><br/>
-                    <p>If you did not request this, please ignore this email.</p>
-                </div>
-                """
-                resend.Emails.send({
-                    "from": "Build Right Studios <welcome@daddymommyfinger.xyz>",
-                    "to": user_email,
-                    "subject": "Reset Your Password - Build Right Studios Pager",
-                    "html": html_content
-                })
-                logger.info(f"Reset email dispatched successfully for {username}")
-        except Exception as e:
-            logger.error(f"Failed to send password reset email to {user_email}: {e}")
-            
-    background_tasks.add_task(send_reset_email, req.email, username, reset_token)
-    return {"message": "If the email is registered, a password reset link has been sent."}
+def forgot_password(body: EmailRequest, request: Request, background: BackgroundTasks):
+    if not EMAIL_ENABLED:
+        raise http_error(503, "Password reset email is not configured on this server. Ask a supervisor.", "email_disabled")
+    user = users_svc.get_by_email(body.email.strip())
+    if user and not user.get("is_banned"):
+        background.add_task(_send_reset, user)
+        audit.log(user, "Password Reset Requested", client_ip(request), "Reset link emailed")
+    return {"message": "If that email is registered, a reset link is on its way."}
+
 
 @router.post("/auth/reset-password")
-async def reset_password(req: ResetPasswordRequest, request: Request):
-    logger.info("Password reset submission requested")
-    ip_address = request.client.host if request.client else None
-    
-    if not validate_password_strength(req.new_password):
-        raise HTTPException(
-            status_code=400,
-            detail="Password is too weak. Must be at least 8 characters, with 1 uppercase, 1 number, and 1 special character."
-        )
+def reset_password(body: ResetPasswordRequest, request: Request):
+    problem = password_problem(body.new_password)
+    if problem:
+        raise http_error(400, problem, "weak_password")
+    user_id = auth_tokens.consume(body.token, auth_tokens.RESET_PASSWORD)
+    if not user_id:
+        raise http_error(400, "This reset link is invalid or has expired.", "invalid_token")
+    users_svc.set_password(user_id, hash_password(body.new_password))
+    users_svc.mark_verified(user_id)
+    sessions.revoke_all(user_id, reason="password_reset")
+    user = users_svc.get(user_id)
+    audit.log(user, "Password Change", client_ip(request), "Password reset via email link")
+    return {"message": "Password updated. You can sign in now."}
 
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT username FROM users WHERE verification_token = %s", (req.token,))
-            row = cursor.fetchone()
-            if not row:
-                log_audit_event(None, "Password Change Failed", ip_address, f"Invalid token used: {req.token}")
-                raise HTTPException(status_code=400, detail="Invalid or expired reset token")
-                
-            username = row["username"]
-            new_hash = ph.hash(req.new_password)
-            cursor.execute("UPDATE users SET password_hash = %s, verification_token = NULL WHERE username = %s", (new_hash, username))
-            cursor.execute("DELETE FROM refresh_tokens WHERE username = %s", (username,))
-            logger.info(f"Password reset successfully completed for user {username}")
-            log_audit_event(username, "Password Change", ip_address, "User reset password successfully via token")
-            
-    return {"message": "Password updated successfully. Please log in with your new password."}
+
+@router.post("/auth/change-password")
+def change_password(body: ChangePasswordRequest, request: Request, user: Principal = Depends(current_user)):
+    if not verify_password(user["password_hash"], body.current_password):
+        raise http_error(400, "Your current password is incorrect.", "invalid_credentials")
+    problem = password_problem(body.new_password)
+    if problem:
+        raise http_error(400, problem, "weak_password")
+    users_svc.set_password(user.id, hash_password(body.new_password))
+    revoked = sessions.revoke_all(user.id, except_session=user.session_id, reason="password_changed")
+    audit.log(user, "Password Change", client_ip(request), f"Password changed; {revoked} other session(s) signed out")
+    return {"message": "Password changed.", "other_sessions_signed_out": revoked}

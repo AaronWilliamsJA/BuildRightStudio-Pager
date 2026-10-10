@@ -1,296 +1,233 @@
-import time
-import os
-from datetime import datetime, timezone
+"""Supervisor console API."""
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Header, Request, Query
-from pydantic import BaseModel
 
-from backend.core.config import logger, RESEND_API_KEY
-from backend.core.database import pool
-from backend.core.security import verify_token
-from backend.services.user_service import get_user_role, user_roles_cache
-from backend.services.system_service import get_system_resources
-from backend.services.email_service import send_daily_digest_email
-from audit_logger import log_audit_event
-import backend.core.state as state
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 
-router = APIRouter()
+from backend.core import config
+from backend.core.database import fetch_all, fetch_one
+from backend.core.deps import Principal, http_error, require_admin
+from backend.core.hub import hub
+from backend.core.net import client_ip
+from backend.services import audit, channels as channels_svc, digest, sessions, settings_service, system_service
+from backend.services import users as users_svc
+from backend.services.channels import ChannelError
+from backend.services.users import ProfileError
 
-# Request Models
-class RoleChangeRequest(BaseModel):
-    username: str
-    role: str
+router = APIRouter(prefix="/admin")
 
-class BanRequest(BaseModel):
-    username: str
-    banned: bool
 
-class TerminateRequest(BaseModel):
-    username: str
-    session_id: Optional[str] = None
-    connection_id: Optional[str] = None
+class UserAdminUpdate(BaseModel):
+    role: Optional[str] = Field(None, max_length=50)
+    banned: Optional[bool] = None
+    verified: Optional[bool] = None
 
-class SystemSettingsRequest(BaseModel):
-    daily_digest_enabled: bool
-    daily_digest_time: str
-    daily_digest_email: str
-    emergency_alert_cooldown: int
-    broadcast_cooldown: int
 
-def get_current_admin(authorization: Optional[str] = Header(None)) -> str:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Invalid authorization header format")
-    token = authorization.split(" ")[1]
-    username = verify_token(token)
-    if not username:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-    
-    role = get_user_role(username)
-    if role not in ("Supervisor", "Radio Operator", "Command Staff"):
-        raise HTTPException(status_code=403, detail="Permission denied: Requires supervisor/admin role")
-    
-    return username
+class ChannelCreate(BaseModel):
+    name: str = Field(..., max_length=64)
+    kind: str = Field("text", max_length=10)
+    topic: Optional[str] = Field(None, max_length=300)
 
-@router.get("/admin/stats")
-async def get_admin_stats(current_user: str = Depends(get_current_admin)):
-    active_users = len(state.active_connections)
-    active_ws = sum(len(s) for s in state.active_connections.values())
-    uptime = time.time() - state.START_TIME
-    
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) as cnt FROM users")
-            total_users = cursor.fetchone()["cnt"]
-            
-            cursor.execute("SELECT COUNT(*) as cnt FROM audit_logs")
-            total_audit_logs = cursor.fetchone()["cnt"]
-            
-    active_sessions_list = []
-    for u, sessions in state.active_connections_meta.items():
-        for s in sessions:
-            active_sessions_list.append({
-                "username": u,
-                "role": get_user_role(u),
-                "ip_address": s["ip"],
-                "user_agent": s["user_agent"],
-                "connected_at": s["connected_at"],
-                "session_id": s.get("session_id"),
-                "device_id": s.get("device_id"),
-                "connection_id": s.get("connection_id")
-            })
-            
-    resources = get_system_resources()
-    
-    db_status = "connected"
-    try:
-        with pool.connection() as conn_db:
-            with conn_db.cursor() as cursor:
-                cursor.execute("SELECT 1")
-    except Exception:
-        db_status = "disconnected"
-        
+
+class ChannelUpdate(BaseModel):
+    name: Optional[str] = Field(None, max_length=64)
+    topic: Optional[str] = Field(None, max_length=300)
+
+
+def _audit_row(row: dict) -> dict:
+    ts = row["timestamp"]
     return {
-        "active_users": active_users,
-        "active_websocket_connections": active_ws,
-        "messages_sent_today": state.messages_sent_today,
-        "alerts_sent_today": state.alerts_sent_today,
-        "failed_logins": state.failed_logins,
-        "system_uptime_seconds": round(uptime, 2),
-        "total_users": total_users,
-        "total_audit_logs": total_audit_logs,
-        "active_sessions": active_sessions_list,
+        "id": row["id"],
+        "username": row["username"],
+        "actor_id": str(row["actor_id"]) if row.get("actor_id") else None,
+        "timestamp": (ts.isoformat() + "Z") if ts and ts.tzinfo is None else (ts.isoformat() if ts else None),
+        "ip_address": row["ip_address"],
+        "action": row["action"],
+        "details": row["details"],
+    }
+
+
+@router.get("/overview")
+def overview(admin: Principal = Depends(require_admin)):
+    recent = fetch_all("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 15")
+    return {
+        "today": system_service.today_counts(),
+        "live": system_service.live_counts(),
+        "series": system_service.daily_series(7),
+        "recent_audit": [_audit_row(r) for r in recent],
         "health": {
-            "api_status": "healthy",
-            "database_status": db_status,
-            "websocket_status": "running",
-            "email_status": "ready" if RESEND_API_KEY else "not_configured",
-            "cpu_usage_percent": resources["cpu_usage_percent"],
-            "memory_usage_percent": resources["memory_usage_percent"],
-            "disk_usage_percent": resources["disk_usage_percent"],
-            "email_queue": "idle"
-        }
+            "api": "healthy",
+            "database_latency_ms": system_service.db_latency_ms(),
+            "uptime_seconds": system_service.uptime_seconds(),
+            "resources": system_service.resources(),
+            "features": {
+                "email": config.EMAIL_ENABLED,
+                "push": config.PUSH_ENABLED,
+                "voice": config.VOICE_ENABLED,
+                "sms": bool(config.SMS_ENABLED),
+                "google": bool(config.GOOGLE_CLIENT_ID),
+                "discord_webhook": bool(config.DISCORD_WEBHOOK_URL),
+                "telegram": bool(config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID),
+            },
+        },
     }
 
-@router.get("/admin/users")
-async def get_admin_users(current_user: str = Depends(get_current_admin)):
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT username, email, role, created_at, is_banned, is_verified FROM users ORDER BY username ASC")
-            users_list = cursor.fetchall()
-            
-    formatted_users = []
-    for u in users_list:
-        formatted_users.append({
-            "username": u["username"],
-            "email": u["email"],
-            "role": u["role"],
-            "created_at": u["created_at"].replace(tzinfo=timezone.utc).isoformat() if u["created_at"] else None,
-            "is_banned": u["is_banned"],
-            "is_verified": u["is_verified"]
-        })
-    return {"users": formatted_users}
 
-@router.post("/admin/users/role")
-async def change_user_role(req: RoleChangeRequest, request: Request, current_user: str = Depends(get_current_admin)):
-    ip_address = request.client.host if request.client else None
-    target_username = req.username
-    new_role = req.role
-    
-    if new_role not in ("Field Responder", "Supervisor", "Radio Operator", "Command Staff"):
-        raise HTTPException(status_code=400, detail="Invalid role specified")
-        
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("UPDATE users SET role = %s WHERE username = %s", (new_role, target_username))
-            
-    if target_username in user_roles_cache:
-        user_roles_cache[target_username] = new_role
-        
-    log_audit_event(current_user, "Role Change", ip_address, f"Changed role of user {target_username} to {new_role}")
-    
-    await state.broadcast({
-        "type": "role_change",
-        "username": target_username,
-        "role": new_role,
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    })
-    
-    return {"message": f"Successfully updated role for {target_username} to {new_role}"}
+@router.get("/users")
+def list_users(admin: Principal = Depends(require_admin)):
+    online = hub.online_user_ids()
+    return {"users": [{**users_svc.admin_view(u), "online": str(u["id"]) in online}
+                      for u in users_svc.list_all(include_banned=True)]}
 
-@router.post("/admin/users/ban")
-async def set_user_ban(req: BanRequest, request: Request, current_user: str = Depends(get_current_admin)):
-    ip_address = request.client.host if request.client else None
-    target_username = req.username
-    is_ban = req.banned
-    
-    if target_username == current_user:
-        raise HTTPException(status_code=400, detail="You cannot ban yourself")
-        
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("UPDATE users SET is_banned = %s WHERE username = %s", (is_ban, target_username))
-            
-    action = "Ban User" if is_ban else "Unban User"
-    log_audit_event(current_user, action, ip_address, f"{action} action performed on: {target_username}")
-    
-    if is_ban and target_username in state.active_connections:
-        sockets = list(state.active_connections[target_username])
-        for ws in sockets:
-            try:
-                await ws.send_json({"type": "error", "message": "Your account has been banned by an administrator"})
-                await ws.close(code=1008, reason="User is banned")
-            except Exception:
-                pass
-                
-    return {"message": f"Successfully updated ban status for {target_username} to {is_ban}"}
 
-@router.post("/admin/users/terminate")
-async def terminate_user_session(req: TerminateRequest, request: Request, current_user: str = Depends(get_current_admin)):
-    ip_address = request.client.host if request.client else None
-    target_username = req.username
-    target_session = req.session_id
-    target_connection = req.connection_id
-    
-    details = f"Forced websocket connection termination for user: {target_username}"
-    if target_session:
-        details += f", session: {target_session}"
-    if target_connection:
-        details += f", connection: {target_connection}"
-        
-    log_audit_event(current_user, "Session Termination", ip_address, details)
-    
-    terminated_count = 0
-    if target_username in state.active_connections:
-        target_websockets = []
-        if target_session or target_connection:
-            if target_username in state.active_connections_meta:
-                for sess in state.active_connections_meta[target_username]:
-                    match_session = not target_session or sess.get("session_id") == target_session
-                    match_conn = not target_connection or sess.get("connection_id") == target_connection
-                    if match_session and match_conn:
-                        target_websockets.append(sess["websocket"])
-        else:
-            target_websockets = list(state.active_connections[target_username])
-            
-        for ws in target_websockets:
-            try:
-                await ws.send_json({"type": "error", "message": "Your active session has been terminated by an administrator"})
-                await ws.close(code=1008, reason="Session terminated by administrator")
-                terminated_count += 1
-            except Exception:
-                pass
-                
-    return {"message": f"Successfully terminated {terminated_count} session(s) for user {target_username}"}
-
-@router.get("/admin/audit-logs")
-async def get_admin_audit_logs(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0), current_user: str = Depends(get_current_admin)):
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "SELECT username, timestamp, ip_address, action, details FROM audit_logs "
-                "ORDER BY id DESC LIMIT %s OFFSET %s",
-                (limit, offset)
-            )
-            logs = cursor.fetchall()
-            
-    formatted_logs = []
-    for lg in logs:
-        formatted_logs.append({
-            "username": lg["username"],
-            "timestamp": lg["timestamp"].replace(tzinfo=timezone.utc).isoformat() if lg["timestamp"] else None,
-            "ip_address": lg["ip_address"],
-            "action": lg["action"],
-            "details": lg["details"]
-        })
-    return {"logs": formatted_logs}
-
-@router.get("/admin/settings")
-async def get_admin_settings(current_user: str = Depends(get_current_admin)):
-    settings = {}
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT key, value FROM system_settings")
-            rows = cursor.fetchall()
-            for r in rows:
-                settings[r["key"]] = r["value"]
-    return settings
-
-@router.post("/admin/settings")
-async def save_admin_settings(req: SystemSettingsRequest, request: Request, current_user: str = Depends(get_current_admin)):
-    ip_address = request.client.host if request.client else None
-    
-    settings_dict = {
-        "daily_digest_enabled": "true" if req.daily_digest_enabled else "false",
-        "daily_digest_time": req.daily_digest_time,
-        "daily_digest_email": req.daily_digest_email,
-        "emergency_alert_cooldown": str(req.emergency_alert_cooldown),
-        "broadcast_cooldown": str(req.broadcast_cooldown)
-    }
-    
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            for k, val in settings_dict.items():
-                cursor.execute(
-                    "INSERT INTO system_settings (key, value) VALUES (%s, %s) "
-                    "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-                    (k, val)
+@router.patch("/users/{user_id}")
+def update_user(user_id: str, body: UserAdminUpdate, request: Request, admin: Principal = Depends(require_admin)):
+    target = users_svc.get(user_id)
+    if not target:
+        raise http_error(404, "User not found.", "not_found")
+    ip = client_ip(request)
+    if str(target["id"]) == admin.id and (body.banned or (body.role and body.role not in config.ADMIN_ROLES)):
+        raise http_error(400, "You can't ban or demote yourself.", "self_action")
+    updated = target
+    try:
+        if body.role is not None and body.role != target["role"]:
+            updated = users_svc.set_role(target["id"], body.role)
+            audit.log(admin, "Role Change", ip, f"{target['username']}: {target['role']} -> {body.role}")
+            hub.call_threadsafe(lambda: hub.update_user(target["id"], role=body.role))
+        if body.banned is not None and body.banned != bool(target.get("is_banned")):
+            updated = users_svc.set_banned(target["id"], body.banned)
+            audit.log(admin, "Ban User" if body.banned else "Unban User", ip, target["username"])
+            if body.banned:
+                sessions.revoke_all(target["id"], reason="banned")
+                hub.call_threadsafe(
+                    hub.close_where, lambda c: c.user_id == str(target["id"]), 4004, "Banned",
+                    {"t": "INVALID_SESSION", "d": {"code": "banned", "message": "This account was suspended."}},
                 )
-                
-    log_audit_event(current_user, "System Configuration", ip_address, "System settings updated by supervisor")
-    return {"message": "System settings saved successfully"}
+        if body.verified and not target.get("is_verified"):
+            users_svc.mark_verified(target["id"])
+            updated = users_svc.get(target["id"])
+            audit.log(admin, "User Verified", ip, f"Manually verified {target['username']}")
+    except ProfileError as exc:
+        raise http_error(400, str(exc), "invalid")
+    sessions.invalidate_cache(user_id=target["id"])
+    hub.emit_threadsafe("USER_UPDATE", users_svc.public(updated))
+    return users_svc.admin_view(updated)
 
-@router.post("/admin/digest/trigger")
-async def trigger_daily_digest(current_user: str = Depends(get_current_admin)):
-    digest_email = "admin@buildrightstudios.com"
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT value FROM system_settings WHERE key = 'daily_digest_email'")
-            row = cursor.fetchone()
-            if row:
-                digest_email = row["value"]
-                
-    success = await send_daily_digest_email(digest_email)
-    if success:
-        return {"message": f"Daily digest sent successfully to {digest_email}"}
-    else:
-        raise HTTPException(status_code=500, detail="Failed to send digest email. Check server logs.")
+
+@router.post("/users/{user_id}/logout-all")
+def logout_user_everywhere(user_id: str, request: Request, admin: Principal = Depends(require_admin)):
+    target = users_svc.get(user_id)
+    if not target:
+        raise http_error(404, "User not found.", "not_found")
+    count = sessions.revoke_all(target["id"], reason="admin_logout")
+    audit.log(admin, "Session Termination", client_ip(request), f"Signed out {target['username']} everywhere ({count})")
+    return {"revoked": count}
+
+
+@router.get("/connections")
+def connections(admin: Principal = Depends(require_admin)):
+    return {"connections": hub.describe_connections()}
+
+
+@router.post("/connections/{connection_id}/terminate")
+def terminate_connection(connection_id: str, request: Request, admin: Principal = Depends(require_admin)):
+    conn = hub.connections.get(connection_id)
+    if not conn:
+        raise http_error(404, "Connection not found.", "not_found")
+    hub.call_threadsafe(
+        hub.close_where, lambda c: c.id == connection_id, 4005, "Terminated by supervisor",
+        {"t": "INVALID_SESSION", "d": {"code": "terminated", "message": "A supervisor disconnected this device."}},
+    )
+    audit.log(admin, "Session Termination", client_ip(request), f"Disconnected {conn.username} ({conn.client})")
+    return {"ok": True}
+
+
+@router.get("/audit-logs")
+def audit_logs(limit: int = Query(100, ge=1, le=500), offset: int = Query(0, ge=0),
+               action: Optional[str] = None, q: Optional[str] = Query(None, max_length=100),
+               admin: Principal = Depends(require_admin)):
+    where, params = [], []
+    if action:
+        where.append("action = %s")
+        params.append(action)
+    if q:
+        where.append("(username ILIKE %s OR details ILIKE %s OR ip_address ILIKE %s)")
+        params += [f"%{q}%"] * 3
+    clause = f"WHERE {' AND '.join(where)}" if where else ""
+    rows = fetch_all(f"SELECT * FROM audit_logs {clause} ORDER BY id DESC LIMIT %s OFFSET %s", params + [limit, offset])
+    total = fetch_one(f"SELECT count(*) AS n FROM audit_logs {clause}", params)["n"]
+    actions = [r["action"] for r in fetch_all("SELECT DISTINCT action FROM audit_logs ORDER BY action")]
+    return {"logs": [_audit_row(r) for r in rows], "total": total, "actions": actions}
+
+
+@router.get("/settings")
+def get_settings(admin: Principal = Depends(require_admin)):
+    return settings_service.get_all(fresh=True)
+
+
+@router.put("/settings")
+@router.post("/settings", include_in_schema=False)
+def save_settings(body: dict, request: Request, admin: Principal = Depends(require_admin)):
+    try:
+        values = settings_service.update(body)
+    except (ValueError, TypeError) as exc:
+        raise http_error(400, str(exc), "invalid_settings")
+    audit.log(admin, "System Configuration", client_ip(request), "Settings updated: " + ", ".join(sorted(body.keys()))[:300])
+    hub.emit_threadsafe("SETTINGS_UPDATE", {
+        "emergency_alert_cooldown": values["emergency_alert_cooldown"],
+        "broadcast_cooldown": values["broadcast_cooldown"],
+        "who_can_broadcast": values["who_can_broadcast"],
+        "page_ack_timeout_seconds": values["page_ack_timeout_seconds"],
+    })
+    return values
+
+
+@router.post("/channels")
+def create_channel(body: ChannelCreate, request: Request, admin: Principal = Depends(require_admin)):
+    try:
+        channel = channels_svc.create(body.name, body.kind, body.topic, admin.id)
+    except ChannelError as exc:
+        raise http_error(400, str(exc), "invalid_channel")
+    data = channels_svc.serialize(channel)
+    hub.emit_threadsafe("CHANNEL_CREATE", data)
+    audit.log(admin, "Channel Created", client_ip(request), f"{channel['kind']} #{channel['name']}")
+    return data
+
+
+@router.patch("/channels/{channel_id}")
+def update_channel(channel_id: str, body: ChannelUpdate, admin: Principal = Depends(require_admin)):
+    channel = channels_svc.get(channel_id)
+    if not channel:
+        raise http_error(404, "Channel not found.", "not_found")
+    try:
+        channel = channels_svc.update(channel, body.name, body.topic)
+    except ChannelError as exc:
+        raise http_error(400, str(exc), "invalid_channel")
+    data = channels_svc.serialize(channel)
+    hub.emit_threadsafe("CHANNEL_UPDATE", data)
+    return data
+
+
+@router.delete("/channels/{channel_id}")
+def delete_channel(channel_id: str, request: Request, admin: Principal = Depends(require_admin)):
+    channel = channels_svc.get(channel_id)
+    if not channel:
+        raise http_error(404, "Channel not found.", "not_found")
+    try:
+        channels_svc.delete(channel)
+    except ChannelError as exc:
+        raise http_error(400, str(exc), "invalid_channel")
+    hub.emit_threadsafe("CHANNEL_DELETE", {"id": str(channel["id"]), "kind": channel["kind"]})
+    audit.log(admin, "Channel Deleted", client_ip(request), f"{channel['kind']} #{channel['name']}")
+    return {"ok": True}
+
+
+@router.post("/digest/trigger")
+def trigger_digest(request: Request, admin: Principal = Depends(require_admin)):
+    target = settings_service.get("daily_digest_email")
+    if not config.EMAIL_ENABLED:
+        raise http_error(503, "Email isn't configured (RESEND_API_KEY missing).", "email_disabled")
+    if not digest.send_digest(target):
+        raise http_error(502, "The email provider rejected the digest. Check the server logs.", "email_failed")
+    audit.log(admin, "Digest Sent", client_ip(request), f"Manual digest to {target}")
+    return {"message": f"Digest sent to {target}."}

@@ -1,108 +1,66 @@
-import time
-from datetime import datetime, date, timezone
-from fastapi import APIRouter, Request
-from backend.core.config import RESEND_API_KEY, logger
-from backend.core.database import pool
-from backend.services.system_service import get_system_resources
-import backend.core.state as state
+"""Unauthenticated endpoints: health checks, public status, ownership files."""
+from datetime import datetime, timezone
+
+from fastapi import APIRouter
+from fastapi.responses import PlainTextResponse
+
+from backend.core import config
+from backend.services import system_service
 
 router = APIRouter()
 
+
 @router.get("/")
 @router.head("/")
-async def root_endpoint():
-    """Root endpoint for health checks"""
-    return {"status": "healthy", "service": "pager-api"}
+def root():
+    return {"status": "healthy", "service": "brs-pager-api", "version": "2.0.0"}
 
-@router.get("/riot.txt")
-@router.head("/riot.txt")
-async def riot_verification():
-    """Riot Games ownership verification"""
-    from fastapi.responses import PlainTextResponse
-    return PlainTextResponse("2a7f4824-7ebc-4d9c-8b52-fcf2512b5cd6")
+
+@router.get("/health")
+@router.head("/health")
+def health():
+    """Cheap liveness probe. Point an uptime pinger here to keep a free Render instance awake."""
+    latency = system_service.db_latency_ms()
+    return {
+        "status": "healthy" if latency is not None else "degraded",
+        "database": "connected" if latency is not None else "disconnected",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 @router.get("/api/public-status")
-async def get_public_status():
-    """Return public system status and resource metrics for status page"""
+def public_status():
+    latency = system_service.db_latency_ms()
+    live = system_service.live_counts()
     try:
-        with pool.connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute("SELECT 1")
-        db_status = "connected"
+        today = system_service.today_counts()
     except Exception:
-        db_status = "disconnected"
-
-    resources = get_system_resources()
-    active_users = len(state.active_connections)
-    active_ws = sum(len(s) for s in state.active_connections.values())
-    uptime = time.time() - state.START_TIME
-
-    overall_status = "healthy" if db_status == "connected" else "degraded"
-
+        today = {"messages": 0, "pages": 0}
     return {
-        "status": overall_status,
+        "status": "healthy" if latency is not None else "degraded",
         "services": {
             "api": "healthy",
-            "database": db_status,
+            "database": "connected" if latency is not None else "disconnected",
             "websocket": "running",
-            "email": "ready" if RESEND_API_KEY else "not_configured"
+            "email": "ready" if config.EMAIL_ENABLED else "not_configured",
+            "push": "ready" if config.PUSH_ENABLED else "not_configured",
+            "voice": "ready" if config.VOICE_ENABLED else "not_configured",
         },
-        "resources": {
-            "cpu": resources["cpu_usage_percent"],
-            "memory": resources["memory_usage_percent"],
-            "disk": resources["disk_usage_percent"]
-        },
+        "resources": system_service.resources(),
         "metrics": {
-            "uptime_seconds": round(uptime, 2),
-            "active_nodes": active_users,
-            "active_connections": active_ws,
-            "messages_today": state.messages_sent_today,
-            "alerts_today": state.alerts_sent_today
+            "uptime_seconds": system_service.uptime_seconds(),
+            "database_latency_ms": latency,
+            "active_nodes": live["online_users"],
+            "active_connections": live["connections"],
+            "messages_today": today["messages"],
+            "alerts_today": today["pages"],
         },
-        "timestamp": datetime.now(timezone.utc).isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
-@router.get("/health")
-async def health_check():
-    """Verify backend and database connection status"""
-    try:
-        with pool.connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute("SELECT 1")
-        db_status = "connected"
-    except Exception as e:
-        logger.error(f"Health check database error: {e}")
-        db_status = "disconnected"
-        
-    return {
-        "status": "healthy" if db_status == "connected" else "unhealthy",
-        "database": db_status,
-        "websocket": "running",
-        "email": "ready" if RESEND_API_KEY else "not_configured",
-        "timestamp": datetime.now(timezone.utc).isoformat()
-    }
 
-@router.get("/metrics")
-async def metrics_endpoint():
-    """Return runtime performance and synchronization metrics"""
-    # Check date reset
-    today_str = date.today().isoformat()
-    if today_str != state.current_date_str:
-        state.messages_sent_today = 0
-        state.alerts_sent_today = 0
-        state.failed_logins = 0
-        state.current_date_str = today_str
-        
-    active_users = len(state.active_connections)
-    active_ws = sum(len(s) for s in state.active_connections.values())
-    uptime = time.time() - state.START_TIME
-    
-    return {
-        "active_users": active_users,
-        "active_websocket_connections": active_ws,
-        "messages_sent_today": state.messages_sent_today,
-        "alerts_sent_today": state.alerts_sent_today,
-        "failed_logins": state.failed_logins,
-        "system_uptime_seconds": round(uptime, 2)
-    }
+@router.get("/riot.txt", response_class=PlainTextResponse)
+@router.head("/riot.txt", response_class=PlainTextResponse)
+def riot_verification():
+    """Riot Games ownership verification."""
+    return "2a7f4824-7ebc-4d9c-8b52-fcf2512b5cd6"

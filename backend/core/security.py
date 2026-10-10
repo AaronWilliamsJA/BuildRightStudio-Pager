@@ -1,74 +1,143 @@
-import jwt
+"""Password hashing, token minting and input policies."""
+import hashlib
+import hmac
 import re
-from datetime import datetime, timedelta
+import secrets
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Optional
+
+import jwt
 from argon2 import PasswordHasher
-from backend.core.config import SECRET_KEY, ALGORITHM, logger
-from backend.core.database import pool
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
-ph = PasswordHasher()
+from backend.core.config import ACCESS_TOKEN_MINUTES, ALGORITHM, SECRET_KEY
 
-def create_token(username: str, expires_delta: Optional[timedelta] = None):
-    expires = datetime.utcnow() + (expires_delta or timedelta(hours=1))
+_hasher = PasswordHasher()
+
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{3,32}$")
+PASSWORD_SPECIAL_RE = re.compile(r"[^A-Za-z0-9]")
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+# ---------------------------------------------------------------- passwords
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
+
+
+def verify_password(password_hash: str, password: str) -> bool:
+    try:
+        return _hasher.verify(password_hash, password)
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
+        return False
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    try:
+        return _hasher.check_needs_rehash(password_hash)
+    except Exception:
+        return False
+
+
+def password_problem(password: str) -> Optional[str]:
+    """Return a human readable problem with the password, or None if it is fine."""
+    if not password or len(password) < 8:
+        return "Password must be at least 8 characters."
+    if len(password) > 128:
+        return "Password must be at most 128 characters."
+    if not re.search(r"[A-Z]", password):
+        return "Password needs at least one uppercase letter."
+    if not re.search(r"\d", password):
+        return "Password needs at least one number."
+    if not PASSWORD_SPECIAL_RE.search(password):
+        return "Password needs at least one special character."
+    return None
+
+
+def username_problem(username: str) -> Optional[str]:
+    if not username or not USERNAME_RE.match(username):
+        return "Usernames are 3-32 characters: letters, numbers, dots, dashes and underscores."
+    return None
+
+
+def constant_time_equals(a: Optional[str], b: Optional[str]) -> bool:
+    if a is None or b is None:
+        return False
+    return hmac.compare_digest(a.encode(), b.encode())
+
+
+# ---------------------------------------------------------------- opaque tokens
+def new_opaque_token() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- JWTs
+def create_access_token(user_id, session_id) -> tuple:
+    """Return (token, expires_at)."""
+    now = utcnow()
+    expires = now + timedelta(minutes=ACCESS_TOKEN_MINUTES)
     payload = {
-        "sub": username,
-        "exp": expires,
-        "type": "access"
+        "sub": str(user_id),
+        "sid": str(session_id),
+        "typ": "access",
+        "iat": int(now.timestamp()),
+        "exp": int(expires.timestamp()),
+        "jti": uuid.uuid4().hex,
     }
-    token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-    return token
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM), expires
 
-def create_refresh_token(username: str):
-    expires = datetime.utcnow() + timedelta(days=30)
-    payload = {
-        "sub": username,
-        "exp": expires,
-        "type": "refresh"
-    }
-    token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-    with pool.connection() as conn:
-        with conn.cursor() as cursor:
-            cursor.execute(
-                "INSERT INTO refresh_tokens (token, username, expires_at) VALUES (%s, %s, %s) "
-                "ON CONFLICT (token) DO NOTHING",
-                (token, username, expires)
-            )
-    return token
 
-def verify_token(token: str, expected_type: str = "access") -> Optional[str]:
+class TokenError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+def decode_access_token(token: str) -> dict:
+    if not token:
+        raise TokenError("missing_token", "Missing access token")
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        if payload.get("type") != expected_type:
-            logger.warning(f"Token type mismatch: expected {expected_type}, got {payload.get('type')}")
-            return None
-        username = payload.get("sub")
-        if not username:
-            return None
-        with pool.connection() as conn:
-            with conn.cursor() as cursor:
-                cursor.execute("SELECT is_banned FROM users WHERE username = %s", (username,))
-                row = cursor.fetchone()
-                if row and row["is_banned"]:
-                    logger.warning(f"Banned user {username} rejected during verify_token")
-                    return None
-        return username
     except jwt.ExpiredSignatureError:
-        logger.warning("Token expired signature")
-        return None
-    except jwt.InvalidTokenError as e:
-        logger.warning(f"Invalid token: {e}")
-        return None
-    except Exception as e:
-        logger.error(f"Unexpected token verification error: {e}")
-        return None
+        raise TokenError("token_expired", "Access token expired")
+    except jwt.InvalidTokenError:
+        raise TokenError("invalid_token", "Invalid access token")
+    if payload.get("typ") != "access" or not payload.get("sid") or not payload.get("sub"):
+        raise TokenError("invalid_token", "Invalid access token")
+    return payload
 
-def validate_password_strength(password: str) -> bool:
-    if len(password) < 8:
-        return False
-    if not re.search(r"[A-Z]", password):
-        return False
-    if not re.search(r"\d", password):
-        return False
-    if not re.search(r"[!@#$%^&*(),.?\":{}|<>]", password):
-        return False
-    return True
+
+def create_scoped_token(purpose: str, claims: dict, ttl: timedelta) -> str:
+    """Short-lived signed token for a single purpose (e.g. acknowledging a page from a push)."""
+    now = utcnow()
+    payload = {**claims, "typ": purpose, "iat": int(now.timestamp()), "exp": int((now + ttl).timestamp())}
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_scoped_token(token: str, purpose: str) -> Optional[dict]:
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.InvalidTokenError:
+        return None
+    if payload.get("typ") != purpose:
+        return None
+    return payload
+
+
+def decode_legacy_refresh_token(token: str) -> Optional[str]:
+    """v1 refresh tokens were JWTs with sub=username, type=refresh. Returns the username."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.InvalidTokenError:
+        return None
+    if payload.get("type") != "refresh":
+        return None
+    return payload.get("sub")
