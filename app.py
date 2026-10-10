@@ -5,6 +5,7 @@ Production:    uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers --for
 Keep a single worker: realtime state (presence, voice, sockets) lives in memory.
 """
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -105,4 +106,5 @@ for module in (public, auth, users, alerts, admin, gateway):
 
 
 if __name__ == "__main__":
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=not IS_PRODUCTION, proxy_headers=True)
+    uvicorn.run("app:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")), reload=not IS_PRODUCTION,
+                proxy_headers=True, forwarded_allow_ips="*")
