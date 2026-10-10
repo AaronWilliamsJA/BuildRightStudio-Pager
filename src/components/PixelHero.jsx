@@ -1,8 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { ArrowRight } from "lucide-react";
-import { cn } from "../utils/helpers";
-import { SPONSORS } from "../utils/constants";
+import { cn } from "../lib/utils";
 import { PixelCanvas } from "./PixelCanvas";
+
+const SPONSORS = [
+  { name: "Build Right Studios", style: "italic" },
+  { name: "Unexpected E-Sports", style: "normal" },
+  { name: "Altirova Hosting", style: "italic" },
+];
 
 const SponsorItem = ({ name, style }) => (
   <span

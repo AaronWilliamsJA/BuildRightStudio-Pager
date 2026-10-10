@@ -1,251 +1,114 @@
-import React, { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { Eye, EyeOff, ArrowLeft } from "lucide-react";
-import { useAuth } from "../hooks/useAuth";
-import { getPasswordStrength } from "../utils/validators";
-import { 
-  LoginRipple, 
-  DispatchOrbitDisplay, 
-  BoxReveal, 
-  AnimatedInput, 
-  BottomGradient 
-} from "../components/AnimatedLogin";
+import React, { useState } from "react";
+import { Link } from "react-router-dom";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
+import { useSession } from "../contexts/SessionContext";
+import { AnimatedInput } from "../components/AnimatedLogin";
+import { getPasswordStrength, isValidEmail } from "../utils/validators";
+import { AuthLayout, FormError, GoogleButton, PrimaryButton } from "./AuthLayout";
+
+const ROLES = ["Field Responder", "Radio Operator", "Supervisor", "Command Staff"];
 
 export const RegisterPage = () => {
-  const navigate = useNavigate();
-  const {
-    loginData,
-    setLoginData,
-    showPassword,
-    setShowPassword,
-    registrationPending,
-    setRegistrationPending,
-    registrationUsername,
-    handleLocalSubmit,
-    setIsRegistering
-  } = useAuth();
+  const { register, config } = useSession();
+  const [form, setForm] = useState({ username: "", email: "", password: "", confirm: "", role: "Field Responder", admin_code: "" });
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sentTo, setSentTo] = useState(null);
+  const strength = getPasswordStrength(form.password);
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
 
-  useEffect(() => {
-    setIsRegistering(true);
-  }, [setIsRegistering]);
+  const submit = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (!/^[A-Za-z0-9_.-]{3,32}$/.test(form.username.trim())) return setError("Usernames are 3-32 characters: letters, numbers, dots, dashes and underscores.");
+    if (!isValidEmail(form.email.trim())) return setError("Enter a valid email address.");
+    if (strength.score < 4) return setError("Use 8+ characters with an uppercase letter, a number and a symbol.");
+    if (form.password !== form.confirm) return setError("Passwords don't match.");
+    setLoading(true);
+    try {
+      const result = await register({
+        username: form.username.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        role: form.role,
+        admin_code: form.role === "Field Responder" ? undefined : form.admin_code,
+      });
+      if (result.status === "verification_required") setSentTo(result.email);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+    return undefined;
+  };
 
+  if (sentTo) {
+    return (
+      <AuthLayout eyebrow="Almost there" title="Check your email" subtitle={`We sent a verification link to ${sentTo}.`}>
+        <div className="space-y-4 rounded-2xl border border-white/10 bg-white/5 p-6 text-center backdrop-blur-md">
+          <MailCheck className="mx-auto h-10 w-10 text-cyan-300" />
+          <p className="text-sm text-slate-300">Open the link on this device and you'll be signed in automatically. It expires in 48 hours.</p>
+          <Link to="/login" className="inline-block text-sm font-medium text-cyan-300 hover:text-cyan-200">Back to sign in</Link>
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  const roles = config?.admin_registration ? ROLES : ["Field Responder"];
   return (
-    <div
-      className="min-h-screen flex font-light relative w-full"
-      style={{ background: "radial-gradient(ellipse at top left, rgba(56,189,248,0.06) 0%, transparent 45%), radial-gradient(ellipse at bottom right, rgba(99,102,241,0.08) 0%, transparent 50%), #020617" }}
-    >
-      {/* Return to Home button */}
-      <div className="absolute top-6 left-6 md:left-12 z-50">
-        <button
-          onClick={() => navigate("/")}
-          className="flex items-center gap-2 bg-slate-950/40 border border-white/10 hover:border-cyan-400/30 backdrop-blur-lg py-2 px-4 rounded-full shadow-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-cyan-300 transition-all cursor-pointer group select-none"
-        >
-          <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition-transform" />
-          <span>Return to Home</span>
-        </button>
-      </div>
-      <section className="flex w-full max-lg:justify-center min-h-screen">
-        {/* Left Side – Orbit Animation */}
-        <span className="flex flex-col justify-center w-1/2 max-lg:hidden relative overflow-hidden">
-          <LoginRipple mainCircleSize={100} />
-          <DispatchOrbitDisplay />
-        </span>
-
-        {/* Right Side – Registration Form */}
-        <span className="w-1/2 min-h-screen flex flex-col justify-center items-center max-lg:w-full max-lg:px-[8%] pt-24 pb-12 px-8">
-          <div className="flex flex-col gap-3 w-full max-w-sm mx-auto">
-            {/* Header */}
-            <BoxReveal boxColor="#1e293b" duration={0.3}>
-              <p className="text-xs uppercase tracking-[0.25em] text-cyan-400/80 font-semibold">Dispatch Register</p>
-            </BoxReveal>
-            <BoxReveal boxColor="#1e293b" duration={0.3}>
-              <h2 className="font-bold text-3xl text-white">
-                {registrationPending ? "Check Your Email" : "Create account"}
-              </h2>
-            </BoxReveal>
-            <BoxReveal boxColor="#1e293b" duration={0.3} className="pb-2">
-              <p className="text-slate-400 text-sm max-w-sm">
-                {registrationPending ? "Verify registration" : "Finish signup and join Dispatch"}
-              </p>
-            </BoxReveal>
-
-            {registrationPending ? (
-              <BoxReveal boxColor="#1e293b" duration={0.3} overflow="visible" width="100%">
-                <div className="space-y-6 rounded-2xl border border-white/10 bg-white/5 p-8 text-center shadow-xl backdrop-blur-md">
-                  <p className="text-sm uppercase tracking-[0.3em] text-cyan-300">Verification Link Sent</p>
-                  <p className="text-slate-300">Registration succeeded for <span className="font-semibold text-white">{registrationUsername}</span>.</p>
-                  <p className="text-sm text-slate-400 mt-2 font-medium">A verification link has been sent to your email address.</p>
-                  <p className="text-xs text-slate-500 mt-1">Please click the link to activate your account before logging in.</p>
-                  <button
-                    onClick={() => {
-                      setRegistrationPending(false);
-                      setIsRegistering(false);
-                      navigate("/login");
-                    }}
-                    className="relative group/btn mt-5 inline-flex w-full items-center justify-center rounded-md bg-gradient-to-br from-zinc-900 to-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-[0px_1px_0px_0px_#3f3f46_inset,0px_-1px_0px_0px_#3f3f46_inset] outline-none hover:cursor-pointer"
-                  >
-                    {"Return to Login \u2192"}
-                    <BottomGradient />
-                  </button>
-                </div>
-              </BoxReveal>
-            ) : (
-              <>
-                {/* Registration Form */}
-                <form onSubmit={handleLocalSubmit} className="flex flex-col gap-1">
-                  {/* Username */}
-                  <BoxReveal boxColor="#1e293b" duration={0.3}>
-                    <label className="text-sm font-medium text-slate-200 leading-none">
-                      Username <span className="text-red-500">*</span>
-                    </label>
-                  </BoxReveal>
-                  <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
-                    <AnimatedInput
-                      type="text"
-                      placeholder="Enter your username"
-                      value={loginData.username}
-                      onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
-                    />
-                  </BoxReveal>
-
-                  {/* Email */}
-                  <BoxReveal boxColor="#1e293b" duration={0.3}>
-                    <label className="text-sm font-medium text-slate-200 leading-none">
-                      Email <span className="text-red-500">*</span>
-                    </label>
-                  </BoxReveal>
-                  <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
-                    <AnimatedInput
-                      type="email"
-                      placeholder="you@company.com"
-                      value={loginData.email || ""}
-                      onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
-                    />
-                  </BoxReveal>
-
-                  {/* Operational Role */}
-                  <BoxReveal boxColor="#1e293b" duration={0.3}>
-                    <label className="text-sm font-medium text-slate-200 leading-none">
-                      Operational Role <span className="text-red-500">*</span>
-                    </label>
-                  </BoxReveal>
-                  <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
-                    <select
-                      value={loginData.role || "Field Responder"}
-                      onChange={(e) => setLoginData({ ...loginData, role: e.target.value })}
-                      className="flex h-10 w-full rounded-md border-none bg-zinc-800 px-3 py-2 text-sm text-white shadow-[0px_0px_1px_1px_#404040] focus-visible:ring-[2px] focus-visible:ring-neutral-600 focus-visible:outline-none"
-                    >
-                      <option value="Supervisor">Supervisor (Admin)</option>
-                      <option value="Radio Operator">Radio Operator (Admin)</option>
-                      <option value="Field Responder">Field Responder</option>
-                      <option value="Command Staff">Command Staff (Admin)</option>
-                    </select>
-                  </BoxReveal>
-
-                  {/* Admin Passcode */}
-                  {loginData.role !== "Field Responder" && (
-                    <>
-                      <BoxReveal boxColor="#1e293b" duration={0.3}>
-                        <label className="text-sm font-medium text-slate-200 leading-none">
-                          Admin Passcode <span className="text-red-500">*</span>
-                        </label>
-                      </BoxReveal>
-                      <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
-                        <AnimatedInput
-                          type="password"
-                          placeholder="Enter secret passcode"
-                          value={loginData.admin_code || ""}
-                          onChange={(e) => setLoginData({ ...loginData, admin_code: e.target.value })}
-                        />
-                      </BoxReveal>
-                    </>
-                  )}
-
-                  {/* Password */}
-                  <BoxReveal boxColor="#1e293b" duration={0.3}>
-                    <label className="text-sm font-medium text-slate-200 leading-none">
-                      Password <span className="text-red-500">*</span>
-                    </label>
-                  </BoxReveal>
-                  <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
-                    <div className="relative">
-                      <AnimatedInput
-                        type={showPassword ? "text" : "password"}
-                        placeholder="Enter your password"
-                        value={loginData.password}
-                        onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition z-10"
-                      >
-                        {showPassword ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
-                      </button>
-                    </div>
-                    {(() => {
-                      const strength = getPasswordStrength(loginData.password || "");
-                      return (
-                        <div className="mt-2 w-full animate-in fade-in duration-300">
-                          <div className="h-1 w-full bg-zinc-800 rounded-full overflow-hidden">
-                            <div 
-                              className={`h-full transition-all duration-300 ease-out ${strength.color}`}
-                              style={{ width: `${strength.percentage}%` }}
-                            />
-                          </div>
-                          <p className="text-xs mt-1 text-slate-400 text-right">{strength.label}</p>
-                        </div>
-                      );
-                    })()}
-                  </BoxReveal>
-
-                  {/* Confirm Password */}
-                  <BoxReveal boxColor="#1e293b" duration={0.3}>
-                    <label className="text-sm font-medium text-slate-200 leading-none">
-                      Confirm Password <span className="text-red-500">*</span>
-                    </label>
-                  </BoxReveal>
-                  <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} className="w-full mb-2">
-                    <AnimatedInput
-                      type={showPassword ? "text" : "password"}
-                      placeholder="Confirm your password"
-                      value={loginData.confirmPassword || ""}
-                      onChange={(e) => setLoginData({ ...loginData, confirmPassword: e.target.value })}
-                    />
-                  </BoxReveal>
-
-                  {/* Submit Button */}
-                  <BoxReveal width="100%" boxColor="#1e293b" duration={0.3} overflow="visible">
-                    <button
-                      className="relative group/btn bg-gradient-to-br from-zinc-900 to-zinc-900 block w-full text-white rounded-md h-10 font-medium shadow-[0px_1px_0px_0px_#3f3f46_inset,0px_-1px_0px_0px_#3f3f46_inset] outline-none hover:cursor-pointer mt-1"
-                      type="submit"
-                    >
-                      Create Account {"\u2192"}
-                      <BottomGradient />
-                    </button>
-                  </BoxReveal>
-                </form>
-
-                {/* Toggle Login / Register */}
-                <BoxReveal boxColor="#1e293b" duration={0.3}>
-                  <div className="mt-2 flex flex-col gap-3 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
-                    <button
-                      onClick={() => {
-                        setIsRegistering(false);
-                        setLoginData({ username: "", password: "", confirmPassword: "", email: "", role: "Field Responder", admin_code: "" });
-                        navigate("/login");
-                      }}
-                      className="font-medium text-cyan-300 hover:text-cyan-200 outline-none text-left"
-                    >
-                      Already have an account? Login
-                    </button>
-                  </div>
-                </BoxReveal>
-              </>
-            )}
+    <AuthLayout eyebrow="Join dispatch" title="Create account" subtitle="Set up your pager profile.">
+      <GoogleButton onError={setError} />
+      <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
+        <div>
+          <label htmlFor="reg-user" className="text-sm font-medium text-slate-200">Username</label>
+          <div className="mt-1.5"><AnimatedInput id="reg-user" autoComplete="username" placeholder="e.g. aaron" value={form.username} onChange={set("username")} /></div>
+        </div>
+        <div>
+          <label htmlFor="reg-email" className="text-sm font-medium text-slate-200">Email</label>
+          <div className="mt-1.5"><AnimatedInput id="reg-email" type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={set("email")} /></div>
+        </div>
+        {roles.length > 1 && (
+          <div>
+            <label htmlFor="reg-role" className="text-sm font-medium text-slate-200">Role</label>
+            <select id="reg-role" value={form.role} onChange={set("role")}
+              className="mt-1.5 h-10 w-full rounded-md border-none bg-zinc-800 px-3 text-sm text-white shadow-[0px_0px_1px_1px_#404040] outline-none focus-visible:ring-2 focus-visible:ring-neutral-600">
+              {roles.map((r) => <option key={r} value={r}>{r}{r !== "Field Responder" ? " (needs admin code)" : ""}</option>)}
+            </select>
           </div>
-        </span>
-      </section>
-    </div>
+        )}
+        {form.role !== "Field Responder" && (
+          <div>
+            <label htmlFor="reg-code" className="text-sm font-medium text-slate-200">Admin passcode</label>
+            <div className="mt-1.5"><AnimatedInput id="reg-code" type="password" autoComplete="off" value={form.admin_code} onChange={set("admin_code")} /></div>
+          </div>
+        )}
+        <div>
+          <label htmlFor="reg-pass" className="text-sm font-medium text-slate-200">Password</label>
+          <div className="relative mt-1.5">
+            <AnimatedInput id="reg-pass" type={show ? "text" : "password"} autoComplete="new-password" value={form.password} onChange={set("password")} />
+            <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"}
+              className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:text-white">
+              {show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+            </button>
+          </div>
+          {form.password && (
+            <div className="mt-2">
+              <div className="h-1.5 overflow-hidden rounded-full bg-white/5"><div className={`h-full transition-all ${strength.color}`} style={{ width: `${strength.percentage}%` }} /></div>
+              <p className="mt-1 text-xs text-slate-400">{strength.label} · 8+ chars, uppercase, number, symbol</p>
+            </div>
+          )}
+        </div>
+        <div>
+          <label htmlFor="reg-confirm" className="text-sm font-medium text-slate-200">Confirm password</label>
+          <div className="mt-1.5"><AnimatedInput id="reg-confirm" type={show ? "text" : "password"} autoComplete="new-password" value={form.confirm} onChange={set("confirm")} /></div>
+        </div>
+        <FormError message={error} />
+        <PrimaryButton loading={loading}>Create account →</PrimaryButton>
+      </form>
+      <p className="mt-1 text-sm text-slate-400">
+        Already have an account? <Link to="/login" className="font-medium text-cyan-300 hover:text-cyan-200">Sign in</Link>
+      </p>
+    </AuthLayout>
   );
 };

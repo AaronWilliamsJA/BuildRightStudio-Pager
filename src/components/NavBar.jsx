@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { cn } from "../utils/helpers";
+import { cn } from "../lib/utils";
 
 export function NavBar({ items, activeTab, onTabChange, className }) {
   return (
@@ -18,6 +18,9 @@ export function NavBar({ items, activeTab, onTabChange, className }) {
           return (
             <button
               key={item.name}
+              type="button"
+              aria-label={item.name}
+              aria-current={isActive ? "page" : undefined}
               onClick={() => onTabChange(item.view)}
               className={cn(
                 "relative cursor-pointer text-xs sm:text-sm font-semibold px-4 sm:px-6 py-2 rounded-full transition-colors focus:outline-none border-none bg-transparent outline-none select-none",

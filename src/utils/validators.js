@@ -4,7 +4,7 @@ export const getPasswordStrength = (password = "") => {
     + (pwd.length >= 8 ? 1 : 0) 
     + (/[A-Z]/.test(pwd) ? 1 : 0) 
     + (/\d/.test(pwd) ? 1 : 0) 
-    + (/[!@#$%^&*(),.?":{}|<>]/.test(pwd) ? 1 : 0);
+    + (/[^A-Za-z0-9]/.test(pwd) ? 1 : 0);
     
   const labels = ["Very Weak", "Weak", "Fair", "Good", "Strong"];
   const colors = ["bg-red-500", "bg-red-400", "bg-orange-400", "bg-yellow-400", "bg-green-500"];

@@ -1,44 +1,52 @@
 import React from "react";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from "./ui/alert-1";
-import { cn } from "../utils/helpers";
-import { 
-  RiAlertFill, 
-  RiUserAddLine, 
-  RiUserSharedLine, 
-  RiVolumeUpLine, 
-  RiMessage3Line 
+import { cn } from "../lib/utils";
+import {
+  RiAlertFill,
+  RiCheckboxCircleFill,
+  RiErrorWarningFill,
+  RiInformationFill,
+  RiMessage3Line,
 } from "@remixicon/react";
+
+const DEFAULT_ICONS = {
+  success: RiCheckboxCircleFill,
+  destructive: RiErrorWarningFill,
+  warning: RiAlertFill,
+  info: RiInformationFill,
+  primary: RiMessage3Line,
+};
 
 export const AlertPanel = React.memo(({ toasts, onCloseToast }) => {
   return (
-    <div className="fixed top-6 right-6 z-[9999] w-full max-w-[360px] flex flex-col gap-3 pointer-events-none">
+    <div
+      className="pointer-events-none fixed left-1/2 top-3 z-[9999] flex w-[calc(100%-24px)] max-w-[380px] -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-5 sm:top-5 sm:translate-x-0"
+      aria-live="polite"
+    >
       {toasts.map((toast) => {
-        let IconComp = RiAlertFill;
-        if (toast.iconName === "RiUserAddLine") IconComp = RiUserAddLine;
-        if (toast.iconName === "RiUserSharedLine") IconComp = RiUserSharedLine;
-        if (toast.iconName === "RiVolumeUpLine") IconComp = RiVolumeUpLine;
-        if (toast.iconName === "RiMessage3Line") IconComp = RiMessage3Line;
-
+        const IconComp = DEFAULT_ICONS[toast.type] || RiInformationFill;
+        const solid = toast.type === "warning";
         return (
           <Alert
             key={toast.id}
             variant={toast.type}
-            appearance={toast.type === "warning" ? "solid" : "light"}
+            appearance={solid ? "solid" : "light"}
             size="md"
-            close={true}
+            close
             onClose={() => onCloseToast(toast.id)}
-            className="pointer-events-auto shadow-2xl border border-slate-800/80 backdrop-blur-lg animate-in fade-in slide-in-from-top-4 duration-300"
+            onClick={toast.onClick}
+            className={cn("pointer-events-auto border border-slate-800/80 shadow-2xl backdrop-blur-lg", toast.onClick && "cursor-pointer")}
           >
             <AlertIcon>
-              <IconComp className={cn("h-5 w-5", toast.type === "warning" ? "text-slate-950" : "")} />
+              <IconComp className={cn("h-5 w-5", solid && "text-slate-950")} />
             </AlertIcon>
             <AlertContent className="w-full">
-              <AlertTitle className={cn("font-bold text-sm", toast.type === "warning" ? "text-slate-950" : "")}>
-                {toast.title}
-              </AlertTitle>
-              <AlertDescription className={cn("text-xs mt-0.5", toast.type === "warning" ? "text-slate-900 font-semibold" : "text-slate-300")}>
-                {toast.description}
-              </AlertDescription>
+              <AlertTitle className={cn("text-sm font-bold", solid && "text-slate-950")}>{toast.title}</AlertTitle>
+              {toast.description && (
+                <AlertDescription className={cn("mt-0.5 text-xs", solid ? "font-semibold text-slate-900" : "text-slate-300")}>
+                  {toast.description}
+                </AlertDescription>
+              )}
             </AlertContent>
           </Alert>
         );

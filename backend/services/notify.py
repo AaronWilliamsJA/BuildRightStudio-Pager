@@ -75,7 +75,8 @@ def deliver_page(page: dict, sender_name: str, recipients: Iterable[dict], *, es
             "title": title,
             "body": body,
             "ack_token": ack_token,
-            "url": f"{config.FRONTEND_URL}/#/app/alerts",
+            "ack_url": f"{config.BACKEND_PUBLIC_URL}/pages/ack-token" if config.BACKEND_PUBLIC_URL else None,
+            "path": "/app/alerts",
             "level": escalation_level,
         }
 
@@ -92,7 +93,7 @@ def deliver_dm(recipient_id: str, sender_name: str, content: str, sender_id: str
         "type": "dm",
         "title": f"{sender_name}",
         "body": content[:180],
-        "url": f"{config.FRONTEND_URL}/#/app/dm/{sender_id}",
+        "path": f"/app/dm/{sender_id}",
         "tag": f"dm-{sender_id}",
     }, ttl=600, urgency="normal")
 
@@ -102,7 +103,7 @@ def deliver_test(user_id: str) -> int:
         "type": "test",
         "title": "Notifications are on",
         "body": "This device will receive pages even when the app is closed.",
-        "url": f"{config.FRONTEND_URL}/#/app",
+        "path": "/app",
     }, ttl=120, urgency="normal")
 
 

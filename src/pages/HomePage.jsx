@@ -86,62 +86,31 @@ export const HomePage = () => {
 
                 <section className="space-y-3">
                   <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                    <span>3. Emergency Alert & Voice Protocol (SOP)</span>
+                    <span>3. Paging, Acknowledgement &amp; Escalation</span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">SOP</span>
                   </h2>
-                  <p>
-                    To ensure order during incidents, dispatchers must adhere to standard emergency trigger rules:
-                  </p>
                   <ul className="list-decimal pl-5 space-y-2 mt-2">
-                    <li>
-                      <strong>Triggering General Alerts</strong>: Press the <span className="text-rose-400">Call Alert</span> or <span className="text-amber-400">Broadcast Alert</span> button in the sidebar. This triggers high-volume system tones and updates all screens.
-                    </li>
-                    <li>
-                      <strong>Targeted Dispatch Calls</strong>: Highlight a specific user in the Online Users sidebar. The call alert action will change to target that user specifically.
-                    </li>
-                    <li>
-                      <strong>Acknowledging Alerts</strong>: Click the acknowledge button inside the broadcast or voice call card immediately upon receipt.
-                    </li>
+                    <li><strong>Send a page</strong>: hit the red <span className="text-rose-400">Send a page</span> button, pick Everyone or specific people, and add a short message. Every recipient's device rings, including phones with notifications enabled while the app is closed.</li>
+                    <li><strong>Acknowledge</strong>: tap Acknowledge on the full-screen alert or straight from the phone notification. The first acknowledgement stops the ringing for everyone and is recorded with a timestamp.</li>
+                    <li><strong>Escalation</strong>: if nobody acknowledges within the timeout (60s by default), the page rings again. On the second escalation a targeted page widens to the whole team. Supervisors tune this in the console.</li>
+                    <li><strong>Broadcasts</strong>: one-way announcements to everyone. They respect Do Not Disturb; emergencies do not.</li>
                   </ul>
                 </section>
 
                 <section className="space-y-3">
                   <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                    <span>4. WebSocket JSON Schema Specs</span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">Developer</span>
+                    <span>4. Incidents</span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">Workflow</span>
                   </h2>
-                  <p>
-                    Developers looking to integrate tactical terminals can hook into the WebSocket server directly. Every message payload is structured as a JSON frame:
-                  </p>
-                  <pre className="bg-black/40 border border-white/5 rounded-2xl p-4 font-mono text-xs overflow-x-auto text-cyan-300 space-y-2 leading-normal">
-{`// 1. Broadcast Emergency Alerts
-{
-  "type": "broadcast",
-  "content": "CRITICAL UPDATE: Evacuation ordered for Sector-4"
-}
-
-// 2. Transmit Live Typing States
-{
-  "type": "typing",
-  "typing": true
-}
-
-// 3. Update Status
-{
-  "type": "status_update",
-  "status": "busy" // available, busy, or dnd
-}`}
-                  </pre>
+                  <p>Open an incident for anything that takes more than one message: give it a priority, assign responders and track it Open, Acknowledged, In progress and Resolved. High and critical incidents page their assignees automatically, and every change lands on a shared timeline.</p>
                 </section>
 
                 <section className="space-y-3">
                   <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                    <span>5. Presence Synchronization</span>
+                    <span>5. Voice Channels &amp; Presence</span>
                     <span className="text-xs font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Sync</span>
                   </h2>
-                  <p>
-                    Active terminals monitor socket heartbeats. If a user changes their status from the dropdown menu, the status state triggers a database update and re-syncs the active users list on all dispatch screens within ~15ms.
-                  </p>
+                  <p>Click a voice channel to join, just like Discord. Everyone sees who is in each channel, who is speaking, and who is muted or deafened. Your status (Available, Busy, Do Not Disturb) and online presence update for the whole team instantly, and sessions renew themselves quietly so you stay signed in.</p>
                 </section>
               </div>
             </div>

@@ -64,3 +64,6 @@ yarn-error.log*
 
 # Tests
 .pytest_cache/
+
+# Local tooling
+.claude/

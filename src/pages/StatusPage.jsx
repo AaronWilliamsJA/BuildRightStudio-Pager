@@ -4,8 +4,8 @@ import {
   ShieldCheck, ShieldAlert, ArrowRight, RefreshCw, Clock, Network 
 } from "lucide-react";
 import { GlassCard } from "../components/GlassCard";
-import { BACKEND_URL } from "../utils/constants";
-import { cn } from "../utils/helpers";
+import { BACKEND_URL } from "../lib/config";
+import { cn } from "../lib/utils";
 
 const formatUptime = (seconds) => {
   if (seconds === undefined || seconds === null) return "N/A";
@@ -45,7 +45,7 @@ export const StatusPage = () => {
 
   useEffect(() => {
     fetchStatus();
-    const interval = setInterval(fetchStatus, 5000);
+    const interval = setInterval(fetchStatus, 10000);
     return () => clearInterval(interval);
   }, []);
 
